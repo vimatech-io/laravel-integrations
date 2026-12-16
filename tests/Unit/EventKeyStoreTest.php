@@ -80,3 +80,24 @@ it('prunes database keys older than the ttl', function (): void {
     expect($store->prune(60))->toBe(1)
         ->and(DB::table('integration_webhook_events')->pluck('key')->all())->toBe(['recent']);
 });
+
+it('retries a claim that lost a deadlock instead of failing the delivery', function (): void {
+    createEventsTable();
+    $store = new DatabaseEventKeyStore(app('db')->connection(), 'integration_webhook_events');
+    $store->acquire('evt-1', 60);
+    $this->travel(61)->seconds();
+
+    failQueries('delete', '40001', times: 1);
+
+    expect($store->acquire('evt-1', 60))->toBeTrue()
+        ->and($store->acquire('evt-1', 60))->toBeFalse();
+});
+
+it('gives up on a claim that keeps deadlocking with the database error, never a duplicate', function (): void {
+    createEventsTable();
+    $store = new DatabaseEventKeyStore(app('db')->connection(), 'integration_webhook_events');
+
+    failQueries('insert', '40001');
+
+    expect(fn () => $store->acquire('evt-1', 60))->toThrow(QueryException::class, '40001');
+});

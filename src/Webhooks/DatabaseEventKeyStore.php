@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Vimatech\Integrations\Webhooks;
 
 use Illuminate\Database\ConnectionInterface;
+use Illuminate\Database\DetectsConcurrencyErrors;
 use Illuminate\Database\QueryException;
 use Vimatech\Integrations\Contracts\ReleasableEventKeyStore;
 
@@ -17,7 +18,11 @@ use Vimatech\Integrations\Contracts\ReleasableEventKeyStore;
  */
 final class DatabaseEventKeyStore implements ReleasableEventKeyStore
 {
+    use DetectsConcurrencyErrors;
+
     public const DEFAULT_TABLE = 'integration_webhook_events';
+
+    private const CLAIM_ATTEMPTS = 3;
 
     public function __construct(
         private readonly ConnectionInterface $connection,
@@ -25,6 +30,19 @@ final class DatabaseEventKeyStore implements ReleasableEventKeyStore
     ) {}
 
     public function acquire(string $key, int $ttl): bool
+    {
+        for ($attempt = 1; ; $attempt++) {
+            try {
+                return $this->claim($key, $ttl);
+            } catch (QueryException $e) {
+                if ($attempt >= self::CLAIM_ATTEMPTS || ! $this->causedByConcurrencyError($e)) {
+                    throw $e;
+                }
+            }
+        }
+    }
+
+    private function claim(string $key, int $ttl): bool
     {
         if ($this->insert($key)) {
             return true;
