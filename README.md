@@ -480,9 +480,12 @@ Three rules keep it safe in worker mode:
    - Give each credential set its own driver key and let a
      [`ResolvesTenantDriver`](#per-tenant-overrides) pick it. The cache stays correct and nothing needs
      flushing.
-   - Or write the tenant's credentials into config at the start of each request or job, then call
+   - Or write the tenant's credentials into config at the start of **every** request or job, then call
      `forgetDrivers()` before resolving anything. It drops the cached drivers and re-reads the
-     capabilities from config; factories registered with `extend()` are kept.
+     capabilities from the configuration of the current application (under Octane, the request's
+     copy, even when the manager was resolved at boot); factories registered with `extend()` are kept.
+     What it read stays in effect until the next call, including for a later request or job that sets
+     nothing, so run it on every unit of work, not only those that change config.
 
 ```php
 use Illuminate\Queue\Events\JobProcessing;
@@ -494,8 +497,8 @@ Event::listen(JobProcessing::class, function (JobProcessing $event) {
 });
 ```
 
-Do the same at the start of each request if requests change config. Leave it off otherwise: it
-discards the build cache.
+Under Octane, do the same from a `RequestReceived` listener. Leave it off when credentials do not vary
+per tenant: it discards the build cache.
 
 `env()` is only ever read inside `config/integrations.php`, and routes are registered once, so the
 package is fully compatible with `config:cache` and `route:cache`.
