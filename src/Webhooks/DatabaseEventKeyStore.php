@@ -17,6 +17,8 @@ use Vimatech\Integrations\Contracts\ReleasableEventKeyStore;
  */
 final class DatabaseEventKeyStore implements ReleasableEventKeyStore
 {
+    public const DEFAULT_TABLE = 'integration_webhook_events';
+
     public function __construct(
         private readonly ConnectionInterface $connection,
         private readonly string $table,

@@ -94,7 +94,7 @@ final class IntegrationsServiceProvider extends ServiceProvider
             return match ($store) {
                 'database' => new DatabaseEventKeyStore(
                     $app->make(DatabaseManager::class)->connection(),
-                    $this->stringConfig($config, 'integrations.webhooks.event_table', 'integration_webhook_events'),
+                    $this->stringConfig($config, 'integrations.webhooks.event_table', DatabaseEventKeyStore::DEFAULT_TABLE),
                 ),
                 'cache' => new CacheEventKeyStore(
                     $app->make('cache')->store($this->nullableStringConfig($config, 'integrations.webhooks.cache_store')),

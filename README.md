@@ -333,7 +333,8 @@ make the cache store report every event as a duplicate.
 **Idempotency store** is configurable via `webhooks.event_store`:
 
 - `cache` (default): uses the atomic `Cache::add()` operation.
-- `database`: uses a unique index on the published `integration_webhook_events` table. A key older
+- `database`: uses a unique index on the table named by `webhooks.event_table` (default
+  `integration_webhook_events`), which the published migration creates. A key older
   than `event_ttl` counts as expired and is claimed again. Expired rows are not deleted on their own:
   schedule the prune command, or the table grows with every event you receive.
 
