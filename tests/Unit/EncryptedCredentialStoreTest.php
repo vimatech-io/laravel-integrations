@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Contracts\Encryption\Encrypter as EncrypterContract;
 use Illuminate\Encryption\Encrypter;
 use Illuminate\Support\Facades\Crypt;
 use Vimatech\Integrations\Credentials\ConfigCredentialStore;
@@ -144,3 +145,13 @@ it('refuses an encrypted entry that is neither a key name nor a list of key name
     'assoc' => [['api_key' => true]],
     'nested' => [[['api_key']]],
 ]);
+
+it('refuses a custom encrypter that decrypts to something other than a string', function (): void {
+    $encrypter = Mockery::mock(EncrypterContract::class);
+    $encrypter->shouldReceive('decrypt')->andReturn(['not', 'a', 'string']);
+
+    expect(fn () => (new EncryptedCredentialStore($encrypter))->resolve([
+        'api_key' => Crypt::encryptString('sk_x'),
+        'encrypted' => ['api_key'],
+    ]))->toThrow(UnreadableCredential::class, 'Credential [api_key]');
+});
