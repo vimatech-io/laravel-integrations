@@ -8,15 +8,6 @@ use Vimatech\Integrations\Events\WebhookRejected;
 use Vimatech\Integrations\Exceptions\IntegrationException;
 use Vimatech\Integrations\Tests\Fixtures\PaymentSettled;
 
-function postWebhook(array $events, string $signature = 'whsec_test')
-{
-    return test()->postJson(
-        'integrations/webhooks/einvoice',
-        ['events' => $events],
-        ['X-Signature' => $signature],
-    );
-}
-
 it('verifies, translates and dispatches canonical events', function (): void {
     Event::fake([WebhookReceived::class, PaymentSettled::class]);
 

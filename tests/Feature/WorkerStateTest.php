@@ -6,12 +6,10 @@ use Vimatech\Integrations\DriverRegistry;
 use Vimatech\Integrations\Facades\Integrations;
 use Vimatech\Integrations\Tests\Fixtures\AdyenGateway;
 
-it('keeps serving the cached driver across two units of work', function (): void {
-    Integrations::driver('payments', 'stripe');
+it('builds a driver once and reuses it across units of work', function (): void {
+    $first = Integrations::driver('payments', 'stripe');
 
-    config()->set('integrations.capabilities.payments.drivers.stripe.api_key', 'sk_tenant_b');
-
-    expect(Integrations::driver('payments', 'stripe')->config()['api_key'])->toBe('sk_test_stripe');
+    expect(Integrations::driver('payments', 'stripe'))->toBe($first);
 });
 
 it('re-reads the configuration after forgetDrivers()', function (): void {

@@ -3,9 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Database\QueryException;
-use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
 use Vimatech\Integrations\Webhooks\CacheEventKeyStore;
 use Vimatech\Integrations\Webhooks\DatabaseEventKeyStore;
 
@@ -16,15 +14,6 @@ it('acquires a cache key once', function (): void {
         ->and($store->acquire('evt-1', 60))->toBeFalse()
         ->and($store->acquire('evt-2', 60))->toBeTrue();
 });
-
-function createEventsTable(): void
-{
-    Schema::create('integration_webhook_events', function (Blueprint $table): void {
-        $table->id();
-        $table->string('key')->unique();
-        $table->timestamp('created_at')->nullable();
-    });
-}
 
 it('acquires a database key once', function (): void {
     createEventsTable();

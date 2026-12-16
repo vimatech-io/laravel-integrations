@@ -8,27 +8,6 @@ use Vimatech\Integrations\Events\WebhookReceived;
 use Vimatech\Integrations\Exceptions\DriverNotConfigured;
 use Vimatech\Integrations\IntegrationManager;
 use Vimatech\Integrations\Tests\Fixtures\PaymentSettled;
-use Vimatech\Integrations\Tests\Fixtures\StripeWebhookGateway;
-
-function configureLiveAndSandbox(?array $webhookDrivers): void
-{
-    config()->set('integrations.capabilities.einvoice', [
-        'default' => 'live',
-        'drivers' => [
-            'live' => ['class' => StripeWebhookGateway::class, 'secret' => 'whsec_live'],
-            'sandbox' => ['class' => StripeWebhookGateway::class, 'secret' => 'whsec_sandbox'],
-        ],
-        'webhooks' => array_filter(['enabled' => true, 'drivers' => $webhookDrivers], fn ($v) => $v !== null),
-    ]);
-
-    app()->forgetInstance(DriverRegistry::class);
-    app()->forgetInstance(IntegrationManager::class);
-}
-
-function postSigned(string $uri, string $signature)
-{
-    return test()->postJson($uri, ['events' => [['reference' => 'inv-1', 'amount' => 1000]]], ['X-Signature' => $signature]);
-}
 
 it('answers 404 when the URL names a driver that is not configured', function (): void {
     Event::fake([PaymentSettled::class]);
@@ -64,8 +43,10 @@ it('accepts the exposed drivers, with or without the segment', function (): void
     configureLiveAndSandbox(['live']);
     Event::fake([PaymentSettled::class]);
 
-    postSigned('integrations/webhooks/einvoice/live', 'whsec_live')->assertOk();
-    postSigned('integrations/webhooks/einvoice', 'whsec_live')->assertOk();
+    postSigned('integrations/webhooks/einvoice/live', 'whsec_live', 'inv-1')->assertOk()->assertJson(['processed' => 1]);
+    postSigned('integrations/webhooks/einvoice', 'whsec_live', 'inv-2')->assertOk()->assertJson(['processed' => 1]);
+
+    Event::assertDispatchedTimes(PaymentSettled::class, 2);
 });
 
 it('refuses the default driver when it is not exposed for webhooks', function (): void {
