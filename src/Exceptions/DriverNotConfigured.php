@@ -22,6 +22,18 @@ final class DriverNotConfigured extends IntegrationException
         return new self("Driver [{$key}] is not configured for capability [{$capability}].");
     }
 
+    public static function webhookDriver(string $capability, string $key): self
+    {
+        return new self(
+            "Capability [{$capability}] lists [{$key}] under webhooks.drivers, but no driver [{$key}] is configured."
+        );
+    }
+
+    public static function webhookDriversNotAList(string $capability): self
+    {
+        return new self("Capability [{$capability}] webhooks.drivers must be a list of driver keys.");
+    }
+
     public static function noDefault(string $capability): self
     {
         return new self("Capability [{$capability}] has no default driver and none was given.");

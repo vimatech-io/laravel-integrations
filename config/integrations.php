@@ -93,6 +93,9 @@ return [
     |           'enabled'    => true,
     |           // null = use the resolved driver if it implements WebhookTranslator
     |           'translator' => null,
+    |           // Drivers the {driver} URL segment may select. Unset = all of
+    |           // them, so a sandbox secret can sign events for live listeners.
+    |           'drivers'    => ['driver_key_a'],
     |       ],
     |   ],
     |

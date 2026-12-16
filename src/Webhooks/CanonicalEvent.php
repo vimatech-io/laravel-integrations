@@ -13,6 +13,10 @@ namespace Vimatech\Integrations\Webhooks;
  */
 abstract class CanonicalEvent
 {
+    private ?string $webhookCapability = null;
+
+    private ?string $webhookDriver = null;
+
     /**
      * A stable, globally-unique key used for webhook idempotency. Repeated
      * deliveries of the same logical event MUST return the same key.
@@ -25,5 +29,28 @@ abstract class CanonicalEvent
     public function name(): string
     {
         return static::class;
+    }
+
+    /**
+     * @internal called by the webhook pipeline before the event is dispatched
+     */
+    public function receivedThrough(string $capability, ?string $driver): void
+    {
+        $this->webhookCapability = $capability;
+        $this->webhookDriver = $driver;
+    }
+
+    public function webhookCapability(): ?string
+    {
+        return $this->webhookCapability;
+    }
+
+    /**
+     * The driver whose verifier accepted the delivery, or null when a
+     * capability-level translator handled it.
+     */
+    public function webhookDriver(): ?string
+    {
+        return $this->webhookDriver;
     }
 }

@@ -1,0 +1,126 @@
+<?php
+
+declare(strict_types=1);
+
+use Illuminate\Support\Facades\Event;
+use Vimatech\Integrations\DriverRegistry;
+use Vimatech\Integrations\Events\WebhookReceived;
+use Vimatech\Integrations\Exceptions\DriverNotConfigured;
+use Vimatech\Integrations\IntegrationManager;
+use Vimatech\Integrations\Tests\Fixtures\PaymentSettled;
+use Vimatech\Integrations\Tests\Fixtures\StripeWebhookGateway;
+
+function configureLiveAndSandbox(?array $webhookDrivers): void
+{
+    config()->set('integrations.capabilities.einvoice', [
+        'default' => 'live',
+        'drivers' => [
+            'live' => ['class' => StripeWebhookGateway::class, 'secret' => 'whsec_live'],
+            'sandbox' => ['class' => StripeWebhookGateway::class, 'secret' => 'whsec_sandbox'],
+        ],
+        'webhooks' => array_filter(['enabled' => true, 'drivers' => $webhookDrivers], fn ($v) => $v !== null),
+    ]);
+
+    app()->forgetInstance(DriverRegistry::class);
+    app()->forgetInstance(IntegrationManager::class);
+}
+
+function postSigned(string $uri, string $signature)
+{
+    return test()->postJson($uri, ['events' => [['reference' => 'inv-1', 'amount' => 1000]]], ['X-Signature' => $signature]);
+}
+
+it('answers 404 when the URL names a driver that is not configured', function (): void {
+    Event::fake([PaymentSettled::class]);
+
+    postSigned('integrations/webhooks/einvoice/nope', 'whsec_test')->assertNotFound();
+
+    Event::assertNotDispatched(PaymentSettled::class);
+});
+
+it('answers 404 when the URL names an unconfigured driver of a capability-level translator', function (): void {
+    Event::fake([WebhookReceived::class, PaymentSettled::class]);
+
+    test()->postJson(
+        'integrations/webhooks/standalone/anything',
+        ['events' => [['reference' => 'r-1', 'amount' => 500]]],
+        ['X-Token' => 'ok'],
+    )->assertNotFound();
+
+    Event::assertNotDispatched(WebhookReceived::class);
+    Event::assertNotDispatched(PaymentSettled::class);
+});
+
+it('refuses a driver that is configured but not exposed for webhooks', function (): void {
+    configureLiveAndSandbox(['live']);
+    Event::fake([PaymentSettled::class]);
+
+    postSigned('integrations/webhooks/einvoice/sandbox', 'whsec_sandbox')->assertNotFound();
+
+    Event::assertNotDispatched(PaymentSettled::class);
+});
+
+it('accepts the exposed drivers, with or without the segment', function (): void {
+    configureLiveAndSandbox(['live']);
+    Event::fake([PaymentSettled::class]);
+
+    postSigned('integrations/webhooks/einvoice/live', 'whsec_live')->assertOk();
+    postSigned('integrations/webhooks/einvoice', 'whsec_live')->assertOk();
+});
+
+it('refuses the default driver when it is not exposed for webhooks', function (): void {
+    configureLiveAndSandbox(['sandbox']);
+
+    postSigned('integrations/webhooks/einvoice', 'whsec_live')->assertNotFound();
+});
+
+it('refuses a webhooks.drivers entry that is not a configured driver', function (): void {
+    configureLiveAndSandbox(['live', 'livee']);
+    test()->withoutExceptionHandling();
+
+    postSigned('integrations/webhooks/einvoice/live', 'whsec_live');
+})->throws(DriverNotConfigured::class, 'livee');
+
+it('tells listeners which capability and driver an event came through', function (): void {
+    configureLiveAndSandbox(null);
+    Event::fake([PaymentSettled::class]);
+
+    postSigned('integrations/webhooks/einvoice/sandbox', 'whsec_sandbox')->assertOk();
+
+    Event::assertDispatched(
+        PaymentSettled::class,
+        fn (PaymentSettled $e): bool => $e->webhookCapability() === 'einvoice' && $e->webhookDriver() === 'sandbox',
+    );
+});
+
+it('reports the default driver on events received without a segment', function (): void {
+    Event::fake([PaymentSettled::class]);
+
+    postSigned('integrations/webhooks/einvoice', 'whsec_test')->assertOk();
+
+    Event::assertDispatched(PaymentSettled::class, fn (PaymentSettled $e): bool => $e->webhookDriver() === 'stripe_hooks');
+});
+
+it('reports no driver on events from a capability-level translator', function (): void {
+    Event::fake([PaymentSettled::class]);
+
+    test()->postJson(
+        'integrations/webhooks/standalone',
+        ['events' => [['reference' => 'r-1', 'amount' => 500]]],
+        ['X-Token' => 'ok'],
+    )->assertOk();
+
+    Event::assertDispatched(
+        PaymentSettled::class,
+        fn (PaymentSettled $e): bool => $e->webhookCapability() === 'standalone' && $e->webhookDriver() === null,
+    );
+});
+
+it('refuses a webhooks.drivers entry that is not a list', function (): void {
+    config()->set('integrations.capabilities.einvoice.webhooks.drivers', 'stripe_hooks');
+    app()->forgetInstance(DriverRegistry::class);
+    app()->forgetInstance(IntegrationManager::class);
+    test()->withoutExceptionHandling();
+
+    postSigned('integrations/webhooks/einvoice', 'whsec_test');
+})->throws(DriverNotConfigured::class, 'must be a list');

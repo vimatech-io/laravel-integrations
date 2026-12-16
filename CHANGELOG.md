@@ -7,6 +7,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- `webhooks.drivers` on a capability lists the drivers the `{driver}` URL segment may select. The segment chooses which driver verifies the signature, so on a capability with a `live` and a `sandbox` driver, an event signed with the sandbox secret was accepted and dispatched to the same listeners as a live one. With the list set, any other driver answers `404`, including the default when the segment is omitted. A key in the list that is not a configured driver throws `DriverNotConfigured`. Unset, every configured driver is accepted as before.
+- `CanonicalEvent::webhookCapability()` and `CanonicalEvent::webhookDriver()` tell a listener which capability and which driver an event was received through (`null` driver for a capability-level translator).
+
+### Fixed
+
+- A `{driver}` URL segment that names no configured driver answers `404`. It answered `500` when the driver translates its own webhooks, and with a capability-level translator it was accepted unchecked and reported as-is in `WebhookReceived::$driver` and `WebhookRejected::$driver`. A provider posting to a URL whose segment is not a driver key of the capability now receives `404`: point it at a configured driver key, or drop the segment.
+
 ### Changed
 
 - `composer.json`: the package `homepage` now points to `https://vimatech.io/open-source/`, and the author entry carries a `homepage` (`https://adelzemzemi.com/`). Packagist metadata only, no code change.

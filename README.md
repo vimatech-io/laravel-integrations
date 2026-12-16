@@ -243,12 +243,40 @@ POST {prefix}/{capability}/{driver?}
 For each request, the pipeline:
 
 1. Checks that webhooks are **enabled** for the capability (else `404`).
-2. Resolves a `WebhookTranslator`: the configured `webhooks.translator`, or the resolved driver if it
-   implements `WebhookTranslator`.
-3. Calls `verify($request)`. On failure it dispatches `WebhookRejected` and returns `403`.
-4. Dispatches `WebhookReceived`.
-5. Calls `translate($request)` and, for each `CanonicalEvent`, enforces **idempotency** via the event
+2. Checks the `{driver}` segment, when present, names a configured driver of the capability, and that
+   the driver is listed in `webhooks.drivers` when that list is set (else `404`).
+3. Resolves a `WebhookTranslator`: the configured `webhooks.translator`, or the driver named in the URL
+   (the capability default when the segment is omitted) if it implements `WebhookTranslator`.
+4. Calls `verify($request)`. On failure it dispatches `WebhookRejected` and returns `403`.
+5. Dispatches `WebhookReceived`.
+6. Calls `translate($request)` and, for each `CanonicalEvent`, enforces **idempotency** via the event
    key store before dispatching it through Laravel's event system.
+
+**The URL chooses the verifier.** Without a capability-level translator, the `{driver}` segment selects
+which driver verifies the signature, so with its secret. If a capability has more than one driver,
+for example `live` and `sandbox`, anyone holding the sandbox secret can post to `.../sandbox` and your
+listeners receive the same canonical events as from `live`. List the drivers that may receive
+webhooks:
+
+```php
+'webhooks' => [
+    'enabled' => true,
+    'drivers' => ['live'],   // every other driver answers 404, including the default if omitted
+],
+```
+
+When `webhooks.drivers` is not set, every configured driver of the capability is accepted, as in
+earlier releases. A key in the list that is not a configured driver throws `DriverNotConfigured`.
+
+Every dispatched `CanonicalEvent` also says where it came from: `webhookCapability()` and
+`webhookDriver()` (the driver whose verifier accepted it, or `null` when a capability-level translator
+handled it). A listener that must only act on production deliveries can check it:
+
+```php
+if ($event->webhookDriver() !== 'live') {
+    return;
+}
+```
 
 Make a driver translate its own webhooks:
 
