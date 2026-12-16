@@ -336,7 +336,11 @@ make the cache store report every event as a duplicate.
 
 **Idempotency store** is configurable via `webhooks.event_store`:
 
-- `cache` (default): uses the atomic `Cache::add()` operation.
+- `cache` (default): uses `Cache::add()`, which is only safe on a store that implements it atomically
+  and is shared by every server receiving webhooks: `redis`, `memcached`, `database` or `dynamodb`.
+  `file` is atomic on one server only, and reads a lock timeout as a duplicate. `array` and `apc` have
+  no atomic `add()` and are per process or per server. `null` keeps nothing, so every event would be
+  reported as a duplicate: it is refused when the store is built.
 - `database`: uses a unique index on the table named by `webhooks.event_table` (default
   `integration_webhook_events`), which the published migration creates. A key older
   than `event_ttl` counts as expired and is claimed again. Expired rows are not deleted on their own:
@@ -367,9 +371,10 @@ a table created by an earlier release needs that index added (see the CHANGELOG)
 > the one that threw. If listener A credits an account and listener B then
 > throws, the retry credits it twice. Synchronous listeners must be idempotent.
 >
-> Prefer **queued** listeners (`ShouldQueue`): the webhook returns `200` as soon
-> as the jobs are pushed, and a listener failure is retried by the queue for that
-> listener alone.
+> Queued listeners (`ShouldQueue`) are pushed again on that retry too, whenever
+> any synchronous listener of the event threw, so they must be idempotent as
+> well. Their own failures are retried by the queue, for that listener alone,
+> without failing the delivery.
 
 ## Credentials & secure storage
 
@@ -395,9 +400,10 @@ php artisan tinker --execute="echo Crypt::encryptString('sk_live_...');"
 ```
 
 Both `Crypt::encryptString()` and `encrypt()` of a string are accepted. `encrypt()` of anything else
-(an integer, a boolean, an array) throws `UnreadableCredential`: credentials are strings. A value
-encrypted with `encryptString()` whose clear text itself looks like a serialized string, such as
-`s:4:"abcd";`, is read as `abcd`. The ciphertext is bound to
+(an integer, a boolean, an array) throws `UnreadableCredential`: credentials are strings. The two forms
+cannot always be told apart: a value encrypted with `encryptString()` whose clear text looks like a
+serialized string, such as `s:4:"abcd";`, is read as `abcd`, and one whose clear text looks like a
+serialized non-string, such as `N;`, `b:1;` or `i:5;`, is refused. The ciphertext is bound to
 `APP_KEY`: when you rotate it, keep the old key in `APP_PREVIOUS_KEYS` until every credential has been
 re-encrypted.
 

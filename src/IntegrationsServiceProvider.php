@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 namespace Vimatech\Integrations;
 
+use Illuminate\Cache\NullStore;
+use Illuminate\Cache\Repository;
+use Illuminate\Contracts\Cache\Factory as CacheFactory;
+use Illuminate\Contracts\Cache\Repository as CacheRepository;
 use Illuminate\Contracts\Config\Repository as Config;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Contracts\Encryption\Encrypter;
@@ -97,9 +101,7 @@ final class IntegrationsServiceProvider extends ServiceProvider
                     $app->make(DatabaseManager::class)->connection(),
                     $this->stringConfig($config, 'integrations.webhooks.event_table', DatabaseEventKeyStore::DEFAULT_TABLE),
                 ),
-                'cache' => new CacheEventKeyStore(
-                    $app->make('cache')->store($this->nullableStringConfig($config, 'integrations.webhooks.cache_store')),
-                ),
+                'cache' => new CacheEventKeyStore($this->webhookCache($app, $config)),
                 default => throw new InvalidArgumentException(sprintf(
                     'Unknown webhook event store [%s]. Use "cache" or "database". '
                     .'Falling back would downgrade idempotency to the cache store.',
@@ -137,6 +139,22 @@ final class IntegrationsServiceProvider extends ServiceProvider
         $this->publishesMigrations([
             __DIR__.'/../database/migrations' => $this->app->databasePath('migrations'),
         ], 'integrations-migrations');
+    }
+
+    private function webhookCache(Container $app, Config $config): CacheRepository
+    {
+        $cache = $this->resolve($app, CacheFactory::class)
+            ->store($this->nullableStringConfig($config, 'integrations.webhooks.cache_store'));
+
+        if ($cache instanceof Repository && $cache->getStore() instanceof NullStore) {
+            throw new InvalidArgumentException(
+                'integrations.webhooks.cache_store is a "null" cache store, which keeps nothing: every webhook '
+                .'event would be reported as a duplicate and dropped. Use a shared store with an atomic add(), '
+                .'or the "database" event store.'
+            );
+        }
+
+        return $cache;
     }
 
     /**
