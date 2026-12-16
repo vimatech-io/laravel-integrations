@@ -9,7 +9,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
-- `integrations:prune-webhook-events` deletes webhook event keys older than `event_ttl` from the `database` store. Schedule it if you use that store; it fails when the store is `cache`.
+- `integrations:prune-webhook-events` deletes webhook event keys older than `event_ttl` from the `database` store, 1,000 rows per statement so a large backlog does not hold one long delete over the table. Schedule it if you use that store; it fails when the store is `cache`. The published migration now indexes `created_at`, which the prune and the expiry check filter on; see Upgrading for an existing table.
 - `webhooks.drivers` on a capability lists the drivers the `{driver}` URL segment may select. The segment chooses which driver verifies the signature, so on a capability with a `live` and a `sandbox` driver, an event signed with the sandbox secret was accepted and dispatched to the same listeners as a live one. With the list set, any other driver answers `404`, including the default when the segment is omitted. A key in the list that is not a configured driver, a value that is not a list of driver key strings, or a list on a capability that also configures `webhooks.translator`, throws `DriverNotConfigured`. Unset, every configured driver is accepted as before.
 - `CanonicalEvent::webhookCapability()` and `CanonicalEvent::webhookDriver()` tell a listener which capability and which driver an event was received through (`null` driver for a capability-level translator, whatever the URL segment). The pipeline records them once; a second `receivedThrough()` call throws a `LogicException`.
 - `Contracts\ReleasableEventKeyStore`: an `EventKeyStore` that can give a claimed key back with `release()`. The webhook controller releases the key of an event whose dispatch throws, so the provider's retry processes it. Both shipped stores implement it.
@@ -41,6 +41,18 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - `composer.json`: the package `homepage` now points to `https://vimatech.io/open-source/`, and the author entry carries a `homepage` (`https://adelzemzemi.com/`). Packagist metadata only, no code change.
 - `composer.json` requires `laravel/framework` instead of separate `illuminate/*` components. The package uses `Illuminate\Foundation\Events\Dispatchable` and helpers such as `config()`, `now()`, `encrypt()` and `resolve()`, which only the framework ships. A Laravel application already has it, so nothing changes there; a project with only `illuminate/*` components could install the package and then fail at runtime, and is now refused at install.
+
+### Upgrading
+
+- **Index `created_at` on an existing webhook events table.** Installations that published the migration before this release have no index on `created_at`, so pruning scans the whole table. This release ships no migration that alters your table; add one in your application:
+
+  ```php
+  Schema::table('integration_webhook_events', function (Blueprint $table) {
+      $table->index('created_at');
+  });
+  ```
+
+  Use your `webhooks.event_table` name if you changed it. Do not re-publish the package migration to get the index: it would create the table a second time.
 
 ## [1.1.1] - 2026-10-05
 

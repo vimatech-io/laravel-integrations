@@ -101,3 +101,23 @@ it('gives up on a claim that keeps deadlocking with the database error, never a 
 
     expect(fn () => $store->acquire('evt-1', 60))->toThrow(QueryException::class, '40001');
 });
+
+it('prunes in bounded chunks so a large backlog does not hold one long delete', function (): void {
+    createEventsTable();
+    DB::table('integration_webhook_events')->insert(array_map(
+        fn (int $i): array => ['key' => "evt-{$i}", 'created_at' => now()->subDay()],
+        range(1, 2500),
+    ));
+    $store = new DatabaseEventKeyStore(app('db')->connection(), 'integration_webhook_events');
+
+    $deletes = [];
+    DB::listen(function ($query) use (&$deletes): void {
+        if (str_starts_with(strtolower($query->sql), 'delete')) {
+            $deletes[] = $query->sql;
+        }
+    });
+
+    expect($store->prune(60))->toBe(2500)
+        ->and(DB::table('integration_webhook_events')->count())->toBe(0)
+        ->and(count($deletes))->toBeGreaterThan(2);
+});

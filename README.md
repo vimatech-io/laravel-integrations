@@ -349,8 +349,9 @@ use Illuminate\Support\Facades\Schedule;
 Schedule::command('integrations:prune-webhook-events')->daily();
 ```
 
-`integrations:prune-webhook-events` deletes the keys older than `event_ttl` and fails when the event
-store is not `database`.
+`integrations:prune-webhook-events` deletes the keys older than `event_ttl`, 1,000 rows per statement,
+and fails when the event store is not `database`. The published migration indexes `created_at` for it;
+a table created by an earlier release needs that index added (see the CHANGELOG).
 
 > **Idempotency is claimed before dispatch and given back on failure.** An event
 > key is marked as seen as soon as it is accepted. If dispatching it throws, the

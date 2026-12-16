@@ -33,3 +33,10 @@ it('publishes a migration that does not depend on package classes', function () 
 
     expect($source)->not->toContain('Vimatech\\');
 });
+
+it('indexes created_at so pruning does not scan the whole table', function () {
+    $migration = require __DIR__.'/../../database/migrations/0001_01_01_000000_create_integration_webhook_events_table.php';
+    $migration->up();
+
+    expect(Schema::hasIndex('integration_webhook_events', ['created_at']))->toBeTrue();
+});

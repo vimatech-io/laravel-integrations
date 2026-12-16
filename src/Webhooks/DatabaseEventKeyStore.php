@@ -24,6 +24,8 @@ final class DatabaseEventKeyStore implements ReleasableEventKeyStore
 
     private const CLAIM_ATTEMPTS = 3;
 
+    private const PRUNE_CHUNK = 1000;
+
     public function __construct(
         private readonly ConnectionInterface $connection,
         private readonly string $table,
@@ -63,9 +65,19 @@ final class DatabaseEventKeyStore implements ReleasableEventKeyStore
 
     public function prune(int $ttl): int
     {
-        return $this->connection->table($this->table)
-            ->where('created_at', '<=', now()->subSeconds($ttl))
-            ->delete();
+        $cutoff = now()->subSeconds($ttl);
+        $total = 0;
+
+        do {
+            $deleted = $this->connection->table($this->table)
+                ->where('created_at', '<=', $cutoff)
+                ->limit(self::PRUNE_CHUNK)
+                ->delete();
+
+            $total += $deleted;
+        } while ($deleted === self::PRUNE_CHUNK);
+
+        return $total;
     }
 
     /**

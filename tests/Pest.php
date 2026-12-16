@@ -49,7 +49,7 @@ function createEventsTable(): void
     Schema::create('integration_webhook_events', function (Blueprint $table): void {
         $table->id();
         $table->string('key')->unique();
-        $table->timestamp('created_at')->nullable();
+        $table->timestamp('created_at')->nullable()->index();
     });
 }
 
