@@ -46,8 +46,9 @@ final class WebhookController
             throw new NotFoundHttpException("Webhooks are not enabled for capability [{$capability}].");
         }
 
-        $driver = $this->webhookDriver($capability, $driver);
-        $translator = $this->resolveTranslator($capability, $driver);
+        $segment = $driver;
+        $driver = $this->webhookDriver($capability, $segment);
+        $translator = $this->resolveTranslator($capability, $driver, $segment);
 
         if (! $translator->verify($request)) {
             WebhookRejected::dispatch($capability, $driver, 'signature');
@@ -87,7 +88,7 @@ final class WebhookController
         return new JsonResponse(['ok' => true, 'processed' => $processed]);
     }
 
-    private function resolveTranslator(string $capability, ?string $driver): WebhookTranslator
+    private function resolveTranslator(string $capability, ?string $driver, ?string $segment): WebhookTranslator
     {
         $translatorClass = $this->registry->webhookTranslator($capability);
 
@@ -106,6 +107,10 @@ final class WebhookController
         }
 
         $resolved = $this->manager->driver($capability, $driver);
+
+        if (! $resolved instanceof WebhookTranslator && $segment !== null) {
+            throw new NotFoundHttpException("Driver [{$segment}] does not translate webhooks for capability [{$capability}].");
+        }
 
         if (! $resolved instanceof WebhookTranslator) {
             throw new IntegrationException(

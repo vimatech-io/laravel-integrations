@@ -245,8 +245,9 @@ For each request, the pipeline:
 1. Checks that webhooks are **enabled** for the capability (else `404`).
 2. Resolves a `WebhookTranslator`. With a configured `webhooks.translator`, that class verifies every
    delivery and the `{driver}` segment is ignored. Otherwise the segment, when present, must name a
-   configured driver of the capability, listed in `webhooks.drivers` when that list is set, else `404`;
-   that driver (the capability default when the segment is omitted) is the translator.
+   configured driver of the capability that implements `WebhookTranslator`, listed in `webhooks.drivers`
+   when that list is set, else `404`; that driver (the capability default when the segment is omitted)
+   is the translator.
 3. Calls `verify($request)`. On failure it dispatches `WebhookRejected` and returns `403`.
 4. Dispatches `WebhookReceived`.
 5. Calls `translate($request)` and, for each `CanonicalEvent`, enforces **idempotency** via the event

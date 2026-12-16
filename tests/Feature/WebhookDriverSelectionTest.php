@@ -9,6 +9,7 @@ use Vimatech\Integrations\Events\WebhookRejected;
 use Vimatech\Integrations\Exceptions\DriverNotConfigured;
 use Vimatech\Integrations\IntegrationManager;
 use Vimatech\Integrations\Tests\Fixtures\PaymentSettled;
+use Vimatech\Integrations\Tests\Fixtures\StripeGateway;
 
 it('answers 404 when the URL names a driver that is not configured', function (): void {
     Event::fake([PaymentSettled::class]);
@@ -123,3 +124,11 @@ it('refuses a webhooks.drivers entry that is not a driver key', function (): voi
 
     postSigned('integrations/webhooks/einvoice', 'whsec_test');
 })->throws(DriverNotConfigured::class, 'must be a list of driver keys');
+
+it('answers 404 when the URL names a configured driver that does not translate webhooks', function (): void {
+    config()->set('integrations.capabilities.einvoice.drivers.plain', ['class' => StripeGateway::class]);
+    app()->forgetInstance(DriverRegistry::class);
+    app()->forgetInstance(IntegrationManager::class);
+
+    postSigned('integrations/webhooks/einvoice/plain', 'whsec_test')->assertNotFound();
+});
