@@ -333,7 +333,19 @@ make the cache store report every event as a duplicate.
 **Idempotency store** is configurable via `webhooks.event_store`:
 
 - `cache` (default): uses the atomic `Cache::add()` operation.
-- `database`: uses a unique index on the published `integration_webhook_events` table.
+- `database`: uses a unique index on the published `integration_webhook_events` table. A key older
+  than `event_ttl` counts as expired and is claimed again. Expired rows are not deleted on their own:
+  schedule the prune command, or the table grows with every event you receive.
+
+```php
+// routes/console.php
+use Illuminate\Support\Facades\Schedule;
+
+Schedule::command('integrations:prune-webhook-events')->daily();
+```
+
+`integrations:prune-webhook-events` deletes the keys older than `event_ttl` and fails when the event
+store is not `database`.
 
 > **Idempotency is claimed before dispatch and given back on failure.** An event
 > key is marked as seen as soon as it is accepted. If dispatching it throws, the

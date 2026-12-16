@@ -24,6 +24,35 @@ final class DatabaseEventKeyStore implements ReleasableEventKeyStore
 
     public function acquire(string $key, int $ttl): bool
     {
+        if ($this->insert($key)) {
+            return true;
+        }
+
+        $expired = $this->connection->table($this->table)
+            ->where('key', $key)
+            ->where('created_at', '<=', now()->subSeconds($ttl))
+            ->delete();
+
+        return $expired > 0 && $this->insert($key);
+    }
+
+    public function release(string $key): void
+    {
+        $this->connection->table($this->table)->where('key', $key)->delete();
+    }
+
+    public function prune(int $ttl): int
+    {
+        return $this->connection->table($this->table)
+            ->where('created_at', '<=', now()->subSeconds($ttl))
+            ->delete();
+    }
+
+    /**
+     * @phpstan-impure
+     */
+    private function insert(string $key): bool
+    {
         try {
             $this->connection->table($this->table)->insert([
                 'key' => $key,
@@ -38,11 +67,6 @@ final class DatabaseEventKeyStore implements ReleasableEventKeyStore
 
             return false;
         }
-    }
-
-    public function release(string $key): void
-    {
-        $this->connection->table($this->table)->where('key', $key)->delete();
     }
 
     /**

@@ -11,6 +11,7 @@ use Illuminate\Database\DatabaseManager;
 use Illuminate\Support\ServiceProvider;
 use InvalidArgumentException;
 use Vimatech\Integrations\Console\ListIntegrationsCommand;
+use Vimatech\Integrations\Console\PruneWebhookEventsCommand;
 use Vimatech\Integrations\Contracts\CredentialStore;
 use Vimatech\Integrations\Contracts\EventKeyStore;
 use Vimatech\Integrations\Credentials\ConfigCredentialStore;
@@ -44,6 +45,7 @@ final class IntegrationsServiceProvider extends ServiceProvider
 
             $this->commands([
                 ListIntegrationsCommand::class,
+                PruneWebhookEventsCommand::class,
             ]);
         }
     }
