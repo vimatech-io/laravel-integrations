@@ -69,12 +69,11 @@ final class WebhookController
 
         foreach ($translator->translate($request) as $event) {
             $key = $event->idempotencyKey();
+            $event->receivedThrough($capability, $driver);
 
             if (! $this->store->acquire($key, $ttl)) {
                 continue; // Duplicate delivery, already handled.
             }
-
-            $event->receivedThrough($capability, $driver);
 
             try {
                 $this->events->dispatch($event);

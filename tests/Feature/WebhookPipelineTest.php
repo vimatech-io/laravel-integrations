@@ -12,6 +12,7 @@ use Vimatech\Integrations\Events\WebhookReceived;
 use Vimatech\Integrations\Events\WebhookRejected;
 use Vimatech\Integrations\Exceptions\IntegrationException;
 use Vimatech\Integrations\IntegrationManager;
+use Vimatech\Integrations\Tests\Fixtures\ContainerEventTranslator;
 use Vimatech\Integrations\Tests\Fixtures\PaymentSettled;
 use Vimatech\Integrations\Tests\Fixtures\RecordsOriginQueued;
 use Vimatech\Integrations\Tests\Fixtures\SerializingPaymentSettled;
@@ -174,4 +175,17 @@ it('hands the origin to a queued listener of an event using SerializesModels', f
     test()->postJson('integrations/webhooks/queued/live', ['reference' => 'inv-1'])->assertOk();
 
     expect(RecordsOriginQueued::$seen)->toBe([['queued', 'live']]);
+});
+
+it('leaves the key unclaimed when recording the origin fails', function (): void {
+    $event = new PaymentSettled('inv-recorded', 1);
+    $event->receivedThrough('elsewhere', null);
+    app()->instance('integrations.test.event', $event);
+    config()->set('integrations.capabilities.einvoice.webhooks.translator', ContainerEventTranslator::class);
+    app()->forgetInstance(DriverRegistry::class);
+    app()->forgetInstance(IntegrationManager::class);
+
+    test()->postJson('integrations/webhooks/einvoice', [])->assertServerError();
+
+    expect(app(EventKeyStore::class)->acquire($event->idempotencyKey(), 60))->toBeTrue();
 });
