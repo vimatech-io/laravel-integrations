@@ -124,3 +124,12 @@ it('refuses a webhooks.drivers entry that is not a list', function (): void {
 
     postSigned('integrations/webhooks/einvoice', 'whsec_test');
 })->throws(DriverNotConfigured::class, 'must be a list');
+
+it('refuses a webhooks.drivers entry that is not a driver key', function (): void {
+    config()->set('integrations.capabilities.einvoice.webhooks.drivers', ['stripe_hooks', 0]);
+    app()->forgetInstance(DriverRegistry::class);
+    app()->forgetInstance(IntegrationManager::class);
+    test()->withoutExceptionHandling();
+
+    postSigned('integrations/webhooks/einvoice', 'whsec_test');
+})->throws(DriverNotConfigured::class, 'must be a list of driver keys');

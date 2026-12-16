@@ -266,7 +266,8 @@ webhooks:
 ```
 
 When `webhooks.drivers` is not set, every configured driver of the capability is accepted, as in
-earlier releases. A key in the list that is not a configured driver throws `DriverNotConfigured`.
+earlier releases. A key in the list that is not a configured driver, or a value that is not a list of
+driver key strings, throws `DriverNotConfigured`.
 
 Every dispatched `CanonicalEvent` also says where it came from: `webhookCapability()` and
 `webhookDriver()` (the driver whose verifier accepted it, or `null` when a capability-level translator

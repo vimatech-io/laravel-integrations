@@ -108,7 +108,7 @@ final class DriverRegistry
             return null;
         }
 
-        if (! is_array($exposed)) {
+        if (! is_array($exposed) || ! array_is_list($exposed) || array_filter($exposed, is_string(...)) !== $exposed) {
             throw DriverNotConfigured::webhookDriversNotAList($capability);
         }
 
@@ -120,6 +120,6 @@ final class DriverRegistry
             }
         }
 
-        return array_values($exposed);
+        return $exposed;
     }
 }
