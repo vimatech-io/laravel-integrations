@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Database\QueryException;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Testing\TestResponse;
@@ -65,4 +66,27 @@ function configureTranslatorWithDrivers(array $webhooks = []): void
 
     app()->forgetInstance(DriverRegistry::class);
     app()->forgetInstance(IntegrationManager::class);
+}
+
+function failQueries(string $statement, string $sqlstate, int $times = PHP_INT_MAX): void
+{
+    $connection = app('db')->connection();
+
+    $connection->beforeExecuting(function (string $query) use ($connection, $statement, $sqlstate, &$times): void {
+        if (! str_starts_with(strtolower($query), $statement) || $times-- <= 0) {
+            return;
+        }
+
+        $cause = new class($sqlstate) extends PDOException
+        {
+            public function __construct(string $sqlstate)
+            {
+                parent::__construct("SQLSTATE[{$sqlstate}]: simulated failure");
+                $this->code = $sqlstate;
+                $this->errorInfo = [$sqlstate, 0, 'simulated failure'];
+            }
+        };
+
+        throw new QueryException($connection->getName(), $query, [], $cause);
+    });
 }

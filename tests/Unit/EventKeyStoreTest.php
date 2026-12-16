@@ -25,12 +25,14 @@ it('acquires a database key once', function (): void {
         ->and($store->acquire('evt-2', 60))->toBeTrue();
 });
 
-it('reports a database failure instead of calling the event a duplicate', function (): void {
-    // no table created: the insert fails for a reason that is not a duplicate key
+it('reports a failed claim instead of calling the event a duplicate', function (): void {
+    createEventsTable();
+    failQueries('insert', 'HY000');
+
     $store = new DatabaseEventKeyStore(app('db')->connection(), 'integration_webhook_events');
 
     expect(fn () => $store->acquire('evt-1', 60))
-        ->toThrow(QueryException::class);
+        ->toThrow(QueryException::class, 'HY000');
 });
 
 it('releases a cache key so it can be acquired again', function (): void {
