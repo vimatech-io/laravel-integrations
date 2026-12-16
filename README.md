@@ -359,10 +359,13 @@ store is not `database`.
 > `ReleasableEventKeyStore`; otherwise a failed event stays marked as seen and
 > its retry is skipped.
 >
-> Make your canonical-event listeners **queued** (`ShouldQueue`): the webhook
-> returns `200` as soon as the jobs are pushed, and listener failures are retried
-> by the queue. A synchronous listener that fails after a side effect will run
-> again on the provider's retry, so keep listeners idempotent on your own side.
+> On that retry **every synchronous listener of the event runs again**, not only
+> the one that threw. If listener A credits an account and listener B then
+> throws, the retry credits it twice. Synchronous listeners must be idempotent.
+>
+> Prefer **queued** listeners (`ShouldQueue`): the webhook returns `200` as soon
+> as the jobs are pushed, and a listener failure is retried by the queue for that
+> listener alone.
 
 ## Credentials & secure storage
 
