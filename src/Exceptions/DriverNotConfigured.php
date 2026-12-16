@@ -34,6 +34,15 @@ final class DriverNotConfigured extends IntegrationException
         return new self("Capability [{$capability}] webhooks.drivers must be a list of driver keys.");
     }
 
+    public static function ciphertextWithConfigStore(string $key): self
+    {
+        return new self(
+            "Credential [{$key}] is listed under 'encrypted' and holds Laravel ciphertext, but "
+            .'integrations.credentials.store is "config", which would hand the ciphertext to the adapter. '
+            .'Set the store to "encrypted".'
+        );
+    }
+
     public static function noDefault(string $capability): self
     {
         return new self("Capability [{$capability}] has no default driver and none was given.");

@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\Crypt;
 use Vimatech\Integrations\Credentials\ConfigCredentialStore;
 use Vimatech\Integrations\Credentials\EncryptedCredentialStore;
 use Vimatech\Integrations\DriverRegistry;
+use Vimatech\Integrations\Exceptions\DriverNotConfigured;
 use Vimatech\Integrations\Exceptions\UnreadableCredential;
 use Vimatech\Integrations\IntegrationManager;
 use Vimatech\Integrations\Tests\Fixtures\StripeGateway;
@@ -98,7 +99,7 @@ it('refuses ciphertext listed as encrypted when the store is config', function (
     expect(fn () => (new ConfigCredentialStore)->resolve([
         'api_key' => Crypt::encryptString('sk_live'),
         'encrypted' => ['api_key'],
-    ]))->toThrow(UnreadableCredential::class, 'credentials.store');
+    ]))->toThrow(DriverNotConfigured::class, 'credentials.store');
 });
 
 it('leaves plaintext listed as encrypted alone when the store is config', function (): void {
@@ -114,4 +115,20 @@ it('still accepts a config store driver whose encrypted entry is a single key', 
     $resolved = (new ConfigCredentialStore)->resolve(['api_key' => 'sk_test_local', 'encrypted' => 'api_key']);
 
     expect($resolved['api_key'])->toBe('sk_test_local');
+});
+
+it('refuses a value encrypt() made from something other than a string', function (mixed $value): void {
+    $store = new EncryptedCredentialStore(app('encrypter'));
+
+    expect(fn () => $store->resolve(['api_key' => encrypt($value), 'encrypted' => ['api_key']]))
+        ->toThrow(UnreadableCredential::class, 'Credential [api_key]');
+})->with([12345, true, 1.5, null, [['user' => 'u']]]);
+
+it('reads an encrypted entry given as a single key, like the config store', function (): void {
+    $resolved = (new EncryptedCredentialStore(app('encrypter')))->resolve([
+        'api_key' => Crypt::encryptString('secret-value'),
+        'encrypted' => 'api_key',
+    ]);
+
+    expect($resolved['api_key'])->toBe('secret-value');
 });

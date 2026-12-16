@@ -19,14 +19,13 @@ use Vimatech\Integrations\Exceptions\UnreadableCredential;
  */
 final class EncryptedCredentialStore implements CredentialStore
 {
+    private const SERIALIZED_NON_STRING = '/\A(?:N;|b:[01];|i:-?\d+;|d:[^;]+;|a:\d+:\{.*\}|[OCE]:\d+:".*)\z/s';
+
     public function __construct(private readonly Encrypter $encrypter) {}
 
     public function resolve(array $config): array
     {
-        /** @var list<string> $encrypted */
-        $encrypted = $config['encrypted'] ?? [];
-
-        foreach ($encrypted as $key) {
+        foreach (EncryptedKeys::listedIn($config) as $key) {
             if (! isset($config[$key]) || ! is_string($config[$key])) {
                 continue;
             }
@@ -61,11 +60,16 @@ final class EncryptedCredentialStore implements CredentialStore
             throw UnreadableCredential::undecryptable($key);
         }
 
+        if (preg_match(self::SERIALIZED_NON_STRING, $plain) === 1) {
+            throw UnreadableCredential::notAString($key);
+        }
+
         return $this->unwrapSerializedString($plain);
     }
 
     /**
      * encrypt() serializes before encrypting, encryptString() does not.
+     * Ambiguous by nature: encryptString('s:4:"abcd";') is read as 'abcd'.
      */
     private function unwrapSerializedString(string $plain): string
     {

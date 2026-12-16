@@ -386,7 +386,10 @@ Produce the ciphertext with the application's encrypter, on a machine that has t
 php artisan tinker --execute="echo Crypt::encryptString('sk_live_...');"
 ```
 
-Both `Crypt::encryptString()` and `encrypt()` of a string are accepted. The ciphertext is bound to
+Both `Crypt::encryptString()` and `encrypt()` of a string are accepted. `encrypt()` of anything else
+(an integer, a boolean, an array) throws `UnreadableCredential`: credentials are strings. A value
+encrypted with `encryptString()` whose clear text itself looks like a serialized string, such as
+`s:4:"abcd";`, is read as `abcd`. The ciphertext is bound to
 `APP_KEY`: when you rotate it, keep the old key in `APP_PREVIOUS_KEYS` until every credential has been
 re-encrypted.
 
@@ -396,9 +399,10 @@ value that is not ciphertext at all is still used as-is, for compatibility, and 
 `E_USER_DEPRECATED` notice (logged through Laravel's `deprecations` channel when one is configured);
 version 2.0 will refuse it.
 
-With `store => 'config'`, a listed value that is Laravel ciphertext throws `UnreadableCredential`
+With `store => 'config'`, a listed value that is Laravel ciphertext throws `DriverNotConfigured`
 instead of reaching the adapter: switch the store to `encrypted`. Plaintext values are untouched, so the
-same driver config works with `config` locally and `encrypted` in production.
+same driver config works with `config` locally and `encrypted` in production. Both stores read
+`encrypted` as a list of keys or a single key name.
 
 To store credentials with [`vimatech/laravel-secure-fields`](https://github.com/vimatech-io/laravel-secure-fields) or any
 other backend, bind your own `CredentialStore`. The package never assumes a vendor:
