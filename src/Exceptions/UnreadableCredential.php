@@ -21,8 +21,8 @@ final class UnreadableCredential extends IntegrationException
     public static function notAString(string $key): self
     {
         return new self(
-            "Credential [{$key}] decrypts to a serialized value that is not a string. Encrypt the credential "
-            .'as a string, with Crypt::encryptString() or encrypt() of a string.'
+            "Credential [{$key}] decrypts to a value that is not a string. Encrypt the credential as a "
+            .'string, with Crypt::encryptString() or encrypt() of a string.'
         );
     }
 }

@@ -57,7 +57,7 @@ final class EncryptedCredentialStore implements CredentialStore
         }
 
         if (! is_string($plain)) {
-            throw UnreadableCredential::undecryptable($key);
+            throw UnreadableCredential::notAString($key);
         }
 
         if (preg_match(self::SERIALIZED_NON_STRING, $plain) === 1) {

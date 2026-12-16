@@ -153,5 +153,5 @@ it('refuses a custom encrypter that decrypts to something other than a string', 
     expect(fn () => (new EncryptedCredentialStore($encrypter))->resolve([
         'api_key' => Crypt::encryptString('sk_x'),
         'encrypted' => ['api_key'],
-    ]))->toThrow(UnreadableCredential::class, 'Credential [api_key]');
+    ]))->toThrow(UnreadableCredential::class, 'Credential [api_key] decrypts to a value that is not a string');
 });
