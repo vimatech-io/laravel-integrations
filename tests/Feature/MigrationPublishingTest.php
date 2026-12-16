@@ -27,3 +27,9 @@ it('creates and drops the table named by webhooks.event_table', function () {
     $migration->down();
     expect(Schema::hasTable('custom_webhook_events'))->toBeFalse();
 });
+
+it('publishes a migration that does not depend on package classes', function () {
+    $source = file_get_contents(__DIR__.'/../../database/migrations/0001_01_01_000000_create_integration_webhook_events_table.php');
+
+    expect($source)->not->toContain('Vimatech\\');
+});

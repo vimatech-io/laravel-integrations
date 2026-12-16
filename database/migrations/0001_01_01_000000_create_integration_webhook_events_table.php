@@ -5,7 +5,6 @@ declare(strict_types=1);
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
-use Vimatech\Integrations\Webhooks\DatabaseEventKeyStore;
 
 return new class extends Migration
 {
@@ -27,6 +26,6 @@ return new class extends Migration
     {
         $table = config('integrations.webhooks.event_table');
 
-        return is_string($table) ? $table : DatabaseEventKeyStore::DEFAULT_TABLE;
+        return is_string($table) ? $table : 'integration_webhook_events';
     }
 };
