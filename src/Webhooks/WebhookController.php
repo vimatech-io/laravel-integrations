@@ -44,8 +44,10 @@ final class WebhookController
 
     public function __invoke(Request $request, string $capability, ?string $driver = null): JsonResponse
     {
+        // Every 404 here carries no message: a JSON error body shows it even with
+        // debug off, and would tell a caller which capabilities and drivers exist.
         if (! $this->registry->webhooksEnabled($capability)) {
-            throw new NotFoundHttpException("Webhooks are not enabled for capability [{$capability}].");
+            throw new NotFoundHttpException;
         }
 
         $segment = $driver;
@@ -122,7 +124,7 @@ final class WebhookController
         $resolved = $this->manager->driver($capability, $driver);
 
         if (! $resolved instanceof WebhookTranslator && $segment !== null) {
-            throw new NotFoundHttpException("Driver [{$segment}] does not translate webhooks for capability [{$capability}].");
+            throw new NotFoundHttpException;
         }
 
         if (! $resolved instanceof WebhookTranslator) {
@@ -149,13 +151,13 @@ final class WebhookController
         }
 
         if ($segment !== null && ! array_key_exists($segment, $this->registry->drivers($capability))) {
-            throw new NotFoundHttpException("Driver [{$segment}] is not configured for capability [{$capability}].");
+            throw new NotFoundHttpException;
         }
 
         $driver = $segment ?? $this->registry->defaultKey($capability);
 
         if ($driver !== null && $exposed !== null && ! in_array($driver, $exposed, true)) {
-            throw new NotFoundHttpException("Driver [{$driver}] does not receive webhooks for capability [{$capability}].");
+            throw new NotFoundHttpException;
         }
 
         return $driver;

@@ -132,3 +132,21 @@ it('answers 404 when the URL names a configured driver that does not translate w
 
     postSigned('integrations/webhooks/einvoice/plain', 'whsec_test')->assertNotFound();
 });
+
+it('gives one identical 404 for every unreachable webhook URL, so the configuration cannot be enumerated', function (): void {
+    config()->set('app.debug', false);
+    configureLiveAndSandbox(['live', 'plain']);
+    config()->set('integrations.capabilities.einvoice.drivers.plain', ['class' => StripeGateway::class]);
+    app()->forgetInstance(DriverRegistry::class);
+    app()->forgetInstance(IntegrationManager::class);
+
+    $bodies = array_map(function (string $uri): string {
+        $response = postSigned('integrations/webhooks/'.$uri, 'whsec_live');
+        $response->assertNotFound();
+
+        return (string) $response->getContent();
+    }, ['unknown', 'payments', 'einvoice/nope', 'einvoice/sandbox', 'einvoice/plain']);
+
+    expect(array_unique($bodies))->toHaveCount(1)
+        ->and($bodies[0])->not->toContain('einvoice')->not->toContain('sandbox');
+});
