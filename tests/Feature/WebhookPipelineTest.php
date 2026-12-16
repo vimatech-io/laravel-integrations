@@ -2,7 +2,11 @@
 
 declare(strict_types=1);
 
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Exceptions;
+use Illuminate\Support\Facades\Schema;
+use Vimatech\Integrations\Contracts\EventKeyStore;
 use Vimatech\Integrations\Events\WebhookReceived;
 use Vimatech\Integrations\Events\WebhookRejected;
 use Vimatech\Integrations\Exceptions\IntegrationException;
@@ -129,4 +133,23 @@ it('accepts an event_ttl read from the environment as a string', function (): vo
     config()->set('integrations.webhooks.event_ttl', '259200');
 
     postWebhook([['reference' => 'inv-1', 'amount' => 1000]])->assertJson(['processed' => 1]);
+});
+
+it('rethrows the listener failure when releasing its key fails too, and reports the release failure', function (): void {
+    createEventsTable();
+    config()->set('integrations.webhooks.event_store', 'database');
+    app()->forgetInstance(EventKeyStore::class);
+    Exceptions::fake();
+    test()->withoutExceptionHandling();
+
+    Event::listen(PaymentSettled::class, function (): void {
+        Schema::drop('integration_webhook_events');
+
+        throw new RuntimeException('listener failed');
+    });
+
+    expect(fn () => postWebhook([['reference' => 'inv-1', 'amount' => 1000]]))
+        ->toThrow(RuntimeException::class, 'listener failed');
+
+    Exceptions::assertReported(QueryException::class);
 });

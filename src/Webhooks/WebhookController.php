@@ -6,6 +6,7 @@ namespace Vimatech\Integrations\Webhooks;
 
 use Illuminate\Contracts\Config\Repository as Config;
 use Illuminate\Contracts\Container\Container;
+use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -38,6 +39,7 @@ final class WebhookController
         private readonly Dispatcher $events,
         private readonly Container $container,
         private readonly Config $config,
+        private readonly ExceptionHandler $exceptions,
     ) {}
 
     public function __invoke(Request $request, string $capability, ?string $driver = null): JsonResponse
@@ -75,9 +77,7 @@ final class WebhookController
             try {
                 $this->events->dispatch($event);
             } catch (Throwable $e) {
-                if ($this->store instanceof ReleasableEventKeyStore) {
-                    $this->store->release($key);
-                }
+                $this->release($key);
 
                 throw $e;
             }
@@ -86,6 +86,19 @@ final class WebhookController
         }
 
         return new JsonResponse(['ok' => true, 'processed' => $processed]);
+    }
+
+    private function release(string $key): void
+    {
+        if (! $this->store instanceof ReleasableEventKeyStore) {
+            return;
+        }
+
+        try {
+            $this->store->release($key);
+        } catch (Throwable $releaseFailure) {
+            $this->exceptions->report($releaseFailure);
+        }
     }
 
     private function resolveTranslator(string $capability, ?string $driver, ?string $segment): WebhookTranslator
