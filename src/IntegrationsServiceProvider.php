@@ -10,6 +10,7 @@ use Illuminate\Contracts\Encryption\Encrypter;
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Support\ServiceProvider;
 use InvalidArgumentException;
+use LogicException;
 use Vimatech\Integrations\Console\ListIntegrationsCommand;
 use Vimatech\Integrations\Console\PruneWebhookEventsCommand;
 use Vimatech\Integrations\Contracts\CredentialStore;
@@ -73,7 +74,7 @@ final class IntegrationsServiceProvider extends ServiceProvider
 
             return match ($store) {
                 'config' => new ConfigCredentialStore,
-                'encrypted' => new EncryptedCredentialStore($app->make(Encrypter::class)),
+                'encrypted' => new EncryptedCredentialStore($this->resolve($app, Encrypter::class)),
                 default => throw new InvalidArgumentException(sprintf(
                     'Unknown credential store [%s]. Use "config" or "encrypted". '
                     .'Falling back would read your credentials in clear.',
@@ -113,8 +114,8 @@ final class IntegrationsServiceProvider extends ServiceProvider
         $this->app->singleton(IntegrationManager::class, function (Container $app): IntegrationManager {
             return new IntegrationManager(
                 $app,
-                $app->make(DriverRegistry::class),
-                $app->make(CredentialStore::class),
+                $this->resolve($app, DriverRegistry::class),
+                $this->resolve($app, CredentialStore::class),
             );
         });
 
@@ -136,6 +137,23 @@ final class IntegrationsServiceProvider extends ServiceProvider
         $this->publishesMigrations([
             __DIR__.'/../database/migrations' => $this->app->databasePath('migrations'),
         ], 'integrations-migrations');
+    }
+
+    /**
+     * @template T of object
+     *
+     * @param  class-string<T>  $abstract
+     * @return T
+     */
+    private function resolve(Container $app, string $abstract): object
+    {
+        $instance = $app->make($abstract);
+
+        if (! $instance instanceof $abstract) {
+            throw new LogicException(sprintf('[%s] resolved to %s.', $abstract, get_debug_type($instance)));
+        }
+
+        return $instance;
     }
 
     private function stringConfig(Config $config, string $key, string $default): string
