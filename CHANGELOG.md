@@ -14,6 +14,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `CanonicalEvent::webhookCapability()` and `CanonicalEvent::webhookDriver()` tell a listener which capability and which driver an event was received through (`null` driver for a capability-level translator). The pipeline records them once; a second `receivedThrough()` call throws a `LogicException`.
 - `Contracts\ReleasableEventKeyStore`: an `EventKeyStore` that can give a claimed key back with `release()`. The webhook controller releases the key of an event whose dispatch throws, so the provider's retry processes it. Both shipped stores implement it.
 
+### Removed
+
+- Laravel 11 support. Laravel 11 stopped receiving security fixes on 12 March 2026, and advisories published for the framework on 9 December 2026 cover every 11.x release with no fix to come: Composer 2.11 refuses to install any of them unless advisory blocking is turned off. An application on Laravel 11 resolves to the last release that declared it.
+
 ### Fixed
 
 - A `{driver}` URL segment that names no configured driver answers `404`. It answered `500` when the driver translates its own webhooks, and with a capability-level translator it was accepted unchecked and reported as-is in `WebhookReceived::$driver` and `WebhookRejected::$driver`. A provider posting to a URL whose segment is not a driver key of the capability now receives `404`: point it at a configured driver key, or drop the segment.
