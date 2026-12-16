@@ -16,7 +16,6 @@ use Throwable;
 use Vimatech\Integrations\Contracts\EventKeyStore;
 use Vimatech\Integrations\Contracts\ReleasableEventKeyStore;
 use Vimatech\Integrations\Contracts\WebhookTranslator;
-use Vimatech\Integrations\DriverRegistry;
 use Vimatech\Integrations\Events\WebhookReceived;
 use Vimatech\Integrations\Events\WebhookRejected;
 use Vimatech\Integrations\Exceptions\IntegrationException;
@@ -34,7 +33,6 @@ final class WebhookController
 {
     public function __construct(
         private readonly IntegrationManager $manager,
-        private readonly DriverRegistry $registry,
         private readonly EventKeyStore $store,
         private readonly Dispatcher $events,
         private readonly Container $container,
@@ -46,7 +44,7 @@ final class WebhookController
     {
         // Every 404 here carries no message: a JSON error body shows it even with
         // debug off, and would tell a caller which capabilities and drivers exist.
-        if (! $this->registry->webhooksEnabled($capability)) {
+        if (! $this->manager->registry()->webhooksEnabled($capability)) {
             throw new NotFoundHttpException;
         }
 
@@ -104,7 +102,7 @@ final class WebhookController
 
     private function resolveTranslator(string $capability, ?string $driver, ?string $segment): WebhookTranslator
     {
-        $translatorClass = $this->registry->webhookTranslator($capability);
+        $translatorClass = $this->manager->registry()->webhookTranslator($capability);
 
         if ($translatorClass !== null) {
             /** @var object $translator */
@@ -143,17 +141,17 @@ final class WebhookController
      */
     private function webhookDriver(string $capability, ?string $segment): ?string
     {
-        $exposed = $this->registry->webhookDrivers($capability);
+        $exposed = $this->manager->registry()->webhookDrivers($capability);
 
-        if ($this->registry->webhookTranslator($capability) !== null) {
+        if ($this->manager->registry()->webhookTranslator($capability) !== null) {
             return null;
         }
 
-        if ($segment !== null && ! array_key_exists($segment, $this->registry->drivers($capability))) {
+        if ($segment !== null && ! array_key_exists($segment, $this->manager->registry()->drivers($capability))) {
             throw new NotFoundHttpException;
         }
 
-        $driver = $segment ?? $this->registry->defaultKey($capability);
+        $driver = $segment ?? $this->manager->registry()->defaultKey($capability);
 
         if ($driver !== null && $exposed !== null && ! in_array($driver, $exposed, true)) {
             throw new NotFoundHttpException;

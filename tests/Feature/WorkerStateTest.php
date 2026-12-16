@@ -50,3 +50,10 @@ it('re-reads the request configuration when the manager was resolved at boot', f
         Facade::setFacadeApplication($base);
     }
 });
+
+it('serves webhooks from the registry the manager holds', function (): void {
+    app(IntegrationManager::class);
+    app()->instance(DriverRegistry::class, new DriverRegistry([]));
+
+    postWebhook([['reference' => 'inv-1', 'amount' => 1000]])->assertOk()->assertJson(['processed' => 1]);
+});
