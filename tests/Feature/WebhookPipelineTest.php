@@ -189,3 +189,14 @@ it('leaves the key unclaimed when recording the origin fails', function (): void
 
     expect(app(EventKeyStore::class)->acquire($event->idempotencyKey(), 60))->toBeTrue();
 });
+
+it('refuses a bad event_ttl before verifying or announcing the delivery', function (): void {
+    config()->set('integrations.webhooks.event_ttl', 0);
+    Event::fake([WebhookReceived::class, WebhookRejected::class]);
+
+    postWebhook([['reference' => 'inv-1', 'amount' => 1000]], signature: 'nope')->assertServerError();
+    postWebhook([['reference' => 'inv-1', 'amount' => 1000]])->assertServerError();
+
+    Event::assertNotDispatched(WebhookReceived::class);
+    Event::assertNotDispatched(WebhookRejected::class);
+});

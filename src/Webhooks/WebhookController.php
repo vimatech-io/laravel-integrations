@@ -48,6 +48,7 @@ final class WebhookController
             throw new NotFoundHttpException;
         }
 
+        $ttl = EventTtl::secondsFrom($this->config);
         $segment = $driver;
         $driver = $this->webhookDriver($capability, $segment);
         $translator = $this->resolveTranslator($capability, $driver, $segment);
@@ -62,7 +63,6 @@ final class WebhookController
         // translated canonical events below are de-duplicated.
         WebhookReceived::dispatch($capability, $driver, $request->all());
 
-        $ttl = EventTtl::secondsFrom($this->config);
         $processed = 0;
 
         foreach ($translator->translate($request) as $event) {
