@@ -7,10 +7,15 @@ use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Schema;
 use Vimatech\Integrations\Contracts\EventKeyStore;
+use Vimatech\Integrations\DriverRegistry;
 use Vimatech\Integrations\Events\WebhookReceived;
 use Vimatech\Integrations\Events\WebhookRejected;
 use Vimatech\Integrations\Exceptions\IntegrationException;
+use Vimatech\Integrations\IntegrationManager;
 use Vimatech\Integrations\Tests\Fixtures\PaymentSettled;
+use Vimatech\Integrations\Tests\Fixtures\RecordsOriginQueued;
+use Vimatech\Integrations\Tests\Fixtures\SerializingPaymentSettled;
+use Vimatech\Integrations\Tests\Fixtures\SerializingTranslator;
 
 it('verifies, translates and dispatches canonical events', function (): void {
     Event::fake([WebhookReceived::class, PaymentSettled::class]);
@@ -152,4 +157,21 @@ it('rethrows the listener failure when releasing its key fails too, and reports 
         ->toThrow(RuntimeException::class, 'listener failed');
 
     Exceptions::assertReported(QueryException::class);
+});
+
+it('hands the origin to a queued listener of an event using SerializesModels', function (): void {
+    config()->set('queue.default', 'sync');
+    config()->set('integrations.capabilities.queued', [
+        'default' => 'live',
+        'drivers' => ['live' => ['class' => SerializingTranslator::class]],
+        'webhooks' => ['enabled' => true],
+    ]);
+    app()->forgetInstance(DriverRegistry::class);
+    app()->forgetInstance(IntegrationManager::class);
+    RecordsOriginQueued::$seen = [];
+    Event::listen(SerializingPaymentSettled::class, RecordsOriginQueued::class);
+
+    test()->postJson('integrations/webhooks/queued/live', ['reference' => 'inv-1'])->assertOk();
+
+    expect(RecordsOriginQueued::$seen)->toBe([['queued', 'live']]);
 });

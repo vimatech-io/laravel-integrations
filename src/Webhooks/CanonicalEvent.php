@@ -15,9 +15,11 @@ use LogicException;
  */
 abstract class CanonicalEvent
 {
-    private ?string $webhookCapability = null;
+    // Protected, not private: SerializesModels serializes only the properties
+    // reflection lists on the subclass, which omits a parent's private ones.
+    protected ?string $webhookCapability = null;
 
-    private ?string $webhookDriver = null;
+    protected ?string $webhookDriver = null;
 
     /**
      * A stable, globally-unique key used for webhook idempotency. Repeated
