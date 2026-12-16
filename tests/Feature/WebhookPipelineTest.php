@@ -91,3 +91,38 @@ it('fails when the resolved driver is not a webhook translator', function (): vo
 
     test()->postJson('integrations/webhooks/broken_hooks', ['events' => []], ['X-Signature' => 'x']);
 })->throws(IntegrationException::class);
+
+it('lets the provider retry an event whose listener failed', function (): void {
+    $calls = 0;
+    Event::listen(PaymentSettled::class, function () use (&$calls): void {
+        if (++$calls === 1) {
+            throw new RuntimeException('listener failed');
+        }
+    });
+
+    postWebhook([['reference' => 'inv-1', 'amount' => 1000]])->assertServerError();
+
+    postWebhook([['reference' => 'inv-1', 'amount' => 1000]])
+        ->assertOk()
+        ->assertJson(['processed' => 1]);
+
+    expect($calls)->toBe(2);
+});
+
+it('releases only the event whose listener failed', function (): void {
+    $seen = [];
+    Event::listen(PaymentSettled::class, function (PaymentSettled $event) use (&$seen): void {
+        $seen[] = $event->reference;
+
+        if ($seen === ['inv-1', 'inv-2']) {
+            throw new RuntimeException('listener failed');
+        }
+    });
+
+    $events = [['reference' => 'inv-1', 'amount' => 1], ['reference' => 'inv-2', 'amount' => 2]];
+
+    postWebhook($events)->assertServerError();
+    postWebhook($events)->assertOk()->assertJson(['processed' => 1]);
+
+    expect($seen)->toBe(['inv-1', 'inv-2', 'inv-2']);
+});

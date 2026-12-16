@@ -14,6 +14,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Behaviour change.** An event whose dispatch throws is no longer lost. Its idempotency key was claimed before dispatch and kept when a listener failed, so the request failed, the provider retried, and the retry was answered `200 {"processed": 0}`: the event was never handled and the provider recorded it as delivered. The key is now released before the exception propagates, and the retry processes the event. A synchronous listener that failed after a side effect runs again on that retry; queued listeners are unaffected. Both shipped stores implement the new `Contracts\ReleasableEventKeyStore`. A custom `EventKeyStore` keeps the old behaviour until it implements that interface.
 - A `{driver}` URL segment that names no configured driver answers `404`. It answered `500` when the driver translates its own webhooks, and with a capability-level translator it was accepted unchecked and reported as-is in `WebhookReceived::$driver` and `WebhookRejected::$driver`. A provider posting to a URL whose segment is not a driver key of the capability now receives `404`: point it at a configured driver key, or drop the segment.
 
 ### Changed

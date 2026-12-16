@@ -329,12 +329,20 @@ final class InvoiceDelivered extends CanonicalEvent
 - `cache` (default): uses the atomic `Cache::add()` operation.
 - `database`: uses a unique index on the published `integration_webhook_events` table.
 
-> **Idempotency is claimed *before* dispatch.** An event key is marked as seen
-> as soon as it is accepted, so a redelivery is skipped even if a listener fails.
+> **Idempotency is claimed before dispatch and given back on failure.** An event
+> key is marked as seen as soon as it is accepted. If dispatching it throws, the
+> key is released and the request fails, so the provider's retry processes the
+> event again. In a delivery carrying several events, only the one whose dispatch
+> threw is released; the ones before it stay handled.
+>
+> A custom `EventKeyStore` gets this only if it implements
+> `ReleasableEventKeyStore`; otherwise a failed event stays marked as seen and
+> its retry is skipped.
+>
 > Make your canonical-event listeners **queued** (`ShouldQueue`): the webhook
-> returns `200` immediately, and listener failures are retried by the queue
-> rather than by the provider re-sending the webhook. Keep listeners idempotent
-> on your own side too.
+> returns `200` as soon as the jobs are pushed, and listener failures are retried
+> by the queue. A synchronous listener that fails after a side effect will run
+> again on the provider's retry, so keep listeners idempotent on your own side.
 
 ## Credentials & secure storage
 

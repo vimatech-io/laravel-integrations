@@ -11,7 +11,9 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+use Throwable;
 use Vimatech\Integrations\Contracts\EventKeyStore;
+use Vimatech\Integrations\Contracts\ReleasableEventKeyStore;
 use Vimatech\Integrations\Contracts\WebhookTranslator;
 use Vimatech\Integrations\DriverRegistry;
 use Vimatech\Integrations\Events\WebhookReceived;
@@ -63,12 +65,24 @@ final class WebhookController
         $processed = 0;
 
         foreach ($translator->translate($request) as $event) {
-            if (! $this->store->acquire($event->idempotencyKey(), $ttl)) {
+            $key = $event->idempotencyKey();
+
+            if (! $this->store->acquire($key, $ttl)) {
                 continue; // Duplicate delivery, already handled.
             }
 
             $event->receivedThrough($capability, $driver);
-            $this->events->dispatch($event);
+
+            try {
+                $this->events->dispatch($event);
+            } catch (Throwable $e) {
+                if ($this->store instanceof ReleasableEventKeyStore) {
+                    $this->store->release($key);
+                }
+
+                throw $e;
+            }
+
             $processed++;
         }
 

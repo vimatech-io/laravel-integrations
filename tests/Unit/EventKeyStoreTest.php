@@ -37,3 +37,27 @@ it('reports a database failure instead of calling the event a duplicate', functi
     expect(fn () => $store->acquire('evt-1', 60))
         ->toThrow(QueryException::class);
 });
+
+it('releases a cache key so it can be acquired again', function (): void {
+    $store = new CacheEventKeyStore(cache()->store('array'));
+
+    $store->acquire('evt-1', 60);
+    $store->release('evt-1');
+
+    expect($store->acquire('evt-1', 60))->toBeTrue();
+});
+
+it('releases a database key so it can be acquired again', function (): void {
+    Schema::create('integration_webhook_events', function (Blueprint $table): void {
+        $table->id();
+        $table->string('key')->unique();
+        $table->timestamp('created_at')->nullable();
+    });
+
+    $store = new DatabaseEventKeyStore(app('db')->connection(), 'integration_webhook_events');
+
+    $store->acquire('evt-1', 60);
+    $store->release('evt-1');
+
+    expect($store->acquire('evt-1', 60))->toBeTrue();
+});

@@ -6,7 +6,7 @@ namespace Vimatech\Integrations\Webhooks;
 
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\QueryException;
-use Vimatech\Integrations\Contracts\EventKeyStore;
+use Vimatech\Integrations\Contracts\ReleasableEventKeyStore;
 
 /**
  * Database-backed idempotency store. Relies on a unique index on the `key`
@@ -15,7 +15,7 @@ use Vimatech\Integrations\Contracts\EventKeyStore;
  * the delivery fails and the provider retries rather than being told the event
  * was already handled.
  */
-final class DatabaseEventKeyStore implements EventKeyStore
+final class DatabaseEventKeyStore implements ReleasableEventKeyStore
 {
     public function __construct(
         private readonly ConnectionInterface $connection,
@@ -38,6 +38,11 @@ final class DatabaseEventKeyStore implements EventKeyStore
 
             return false;
         }
+    }
+
+    public function release(string $key): void
+    {
+        $this->connection->table($this->table)->where('key', $key)->delete();
     }
 
     /**
