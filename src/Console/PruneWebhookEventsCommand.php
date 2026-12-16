@@ -26,7 +26,7 @@ final class PruneWebhookEventsCommand extends Command
             return self::FAILURE;
         }
 
-        $deleted = $store->prune(EventTtl::fromConfig($config));
+        $deleted = $store->prune(EventTtl::secondsFrom($config));
 
         $this->components->info("Pruned {$deleted} webhook event keys.");
 

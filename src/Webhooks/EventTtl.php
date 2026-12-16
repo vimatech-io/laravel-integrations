@@ -11,7 +11,7 @@ final class EventTtl
 {
     private const DEFAULT = 86400;
 
-    public static function fromConfig(Config $config): int
+    public static function secondsFrom(Config $config): int
     {
         $ttl = $config->get('integrations.webhooks.event_ttl') ?? self::DEFAULT;
 

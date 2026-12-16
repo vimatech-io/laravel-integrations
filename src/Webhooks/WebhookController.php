@@ -59,7 +59,7 @@ final class WebhookController
         // translated canonical events below are de-duplicated.
         WebhookReceived::dispatch($capability, $driver, $request->all());
 
-        $ttl = EventTtl::fromConfig($this->config);
+        $ttl = EventTtl::secondsFrom($this->config);
         $processed = 0;
 
         foreach ($translator->translate($request) as $event) {
