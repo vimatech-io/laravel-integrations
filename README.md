@@ -338,7 +338,8 @@ make the cache store report every event as a duplicate.
 
 - `cache` (default): uses `Cache::add()`, which is only safe on a store that implements it atomically
   and is shared by every server receiving webhooks: `redis`, `memcached`, `database` or `dynamodb`.
-  `file` is atomic on one server only, and reads a lock timeout as a duplicate. `array` and `apc` have
+  `file` is atomic on one server only, and reads a lock timeout as a duplicate. A `failover` store is
+  not suitable: `add()` can land on a different store than the one that holds the key. `array` and `apc` have
   no atomic `add()` and are per process or per server. `null` keeps nothing, so every event would be
   reported as a duplicate: it is refused when the store is built.
 - `database`: uses a unique index on the table named by `webhooks.event_table` (default
@@ -358,10 +359,16 @@ and fails when the event store is not `database`. The published migration indexe
 a table created by an earlier release needs that index added (see the CHANGELOG).
 
 > **Idempotency is claimed before dispatch and given back on failure.** An event
-> key is marked as seen as soon as it is accepted. If dispatching it throws, the
-> key is released and the request fails, so the provider's retry processes the
-> event again. In a delivery carrying several events, only the one whose dispatch
-> threw is released; the ones before it stay handled.
+> key is marked as *claimed*, not *processed*, as soon as it is accepted. If
+> dispatching it throws, the key is released and the request fails, so the
+> provider's retry processes the event again. In a delivery carrying several
+> events, only the one whose dispatch threw is released; the ones before it stay
+> handled.
+>
+> While a first delivery holds the key, a concurrent redelivery of the same event
+> is answered `200 {"processed": 0}`. If the first then fails and releases the
+> key, the provider has already recorded a success for that redelivery, and the
+> event is processed again only when the provider retries the failed one.
 >
 > A custom `EventKeyStore` gets this only if it implements
 > `ReleasableEventKeyStore`; otherwise a failed event stays marked as seen and
