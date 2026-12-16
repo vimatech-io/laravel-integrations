@@ -121,3 +121,24 @@ it('prunes in bounded chunks so a large backlog does not hold one long delete', 
         ->and(DB::table('integration_webhook_events')->count())->toBe(0)
         ->and(count($deletes))->toBeGreaterThan(2);
 });
+
+it('claims inside a savepoint when the caller holds a transaction, so a duplicate leaves it usable', function (): void {
+    createEventsTable();
+    $connection = app('db')->connection();
+    $store = new DatabaseEventKeyStore($connection, 'integration_webhook_events');
+
+    $insertLevels = [];
+    $connection->beforeExecuting(function (string $query) use ($connection, &$insertLevels): void {
+        if (str_starts_with(strtolower($query), 'insert')) {
+            $insertLevels[] = $connection->transactionLevel();
+        }
+    });
+
+    $connection->transaction(function () use ($store): void {
+        expect($store->acquire('evt-1', 60))->toBeTrue()
+            ->and($store->acquire('evt-1', 60))->toBeFalse()
+            ->and($store->acquire('evt-2', 60))->toBeTrue();
+    });
+
+    expect($insertLevels)->toBe([2, 2, 2]);
+});

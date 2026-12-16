@@ -85,11 +85,17 @@ final class DatabaseEventKeyStore implements ReleasableEventKeyStore
      */
     private function insert(string $key): bool
     {
+        $insert = fn () => $this->connection->table($this->table)->insert([
+            'key' => $key,
+            'created_at' => now(),
+        ]);
+
         try {
-            $this->connection->table($this->table)->insert([
-                'key' => $key,
-                'created_at' => now(),
-            ]);
+            // Inside the caller's transaction, a savepoint: PostgreSQL aborts the
+            // whole transaction on a unique violation unless it is rolled back to one.
+            $this->connection->transactionLevel() > 0
+                ? $this->connection->transaction($insert)
+                : $insert();
 
             return true;
         } catch (QueryException $e) {
