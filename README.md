@@ -409,7 +409,7 @@ version 2.0 will refuse it.
 With `store => 'config'`, a listed value that is Laravel ciphertext throws `DriverNotConfigured`
 instead of reaching the adapter: switch the store to `encrypted`. Plaintext values are untouched, so the
 same driver config works with `config` locally and `encrypted` in production. Both stores read
-`encrypted` as a list of keys or a single key name.
+`encrypted` as a list of keys or a single key name, and refuse anything else.
 
 To store credentials with [`vimatech/laravel-secure-fields`](https://github.com/vimatech-io/laravel-secure-fields) or any
 other backend, bind your own `CredentialStore`. The package never assumes a vendor:

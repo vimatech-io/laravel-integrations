@@ -51,6 +51,14 @@ final class DriverNotConfigured extends IntegrationException
         );
     }
 
+    public static function encryptedKeys(string $given): self
+    {
+        return new self(
+            "A driver's 'encrypted' entry must be a credential key name or a list of key names, {$given} given. "
+            .'Ignoring it would hand the listed credentials to the adapter undecrypted.'
+        );
+    }
+
     public static function noDefault(string $capability): self
     {
         return new self("Capability [{$capability}] has no default driver and none was given.");

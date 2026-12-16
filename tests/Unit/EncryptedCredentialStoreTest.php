@@ -132,3 +132,15 @@ it('reads an encrypted entry given as a single key, like the config store', func
 
     expect($resolved['api_key'])->toBe('secret-value');
 });
+
+it('refuses an encrypted entry that is neither a key name nor a list of key names', function (string $store, mixed $entry): void {
+    $resolver = $store === 'config' ? new ConfigCredentialStore : new EncryptedCredentialStore(app('encrypter'));
+
+    expect(fn () => $resolver->resolve(['api_key' => Crypt::encryptString('sk_x'), 'encrypted' => $entry]))
+        ->toThrow(DriverNotConfigured::class, "'encrypted'");
+})->with(['config', 'encrypted'])->with([
+    'true' => [true],
+    'int' => [1],
+    'assoc' => [['api_key' => true]],
+    'nested' => [[['api_key']]],
+]);
