@@ -324,6 +324,12 @@ final class InvoiceDelivered extends CanonicalEvent
 }
 ```
 
+**`webhooks.event_ttl`** is how long a processed event key is remembered, in seconds (default `86400`,
+one day). A redelivery that arrives after it expires is processed again, so set it longer than the
+retry window of every provider you receive from: Stripe, for one, retries for up to three days
+(`259200`). It must be a positive integer; anything else throws, because a key with no lifetime would
+make the cache store report every event as a duplicate.
+
 **Idempotency store** is configurable via `webhooks.event_store`:
 
 - `cache` (default): uses the atomic `Cache::add()` operation.

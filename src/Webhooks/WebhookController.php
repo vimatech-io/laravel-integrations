@@ -31,8 +31,6 @@ use Vimatech\Integrations\IntegrationManager;
  */
 final class WebhookController
 {
-    private const DEFAULT_EVENT_TTL = 86400;
-
     public function __construct(
         private readonly IntegrationManager $manager,
         private readonly DriverRegistry $registry,
@@ -61,7 +59,7 @@ final class WebhookController
         // translated canonical events below are de-duplicated.
         WebhookReceived::dispatch($capability, $driver, $request->all());
 
-        $ttl = $this->eventTtl();
+        $ttl = EventTtl::fromConfig($this->config);
         $processed = 0;
 
         foreach ($translator->translate($request) as $event) {
@@ -117,13 +115,6 @@ final class WebhookController
         }
 
         return $resolved;
-    }
-
-    private function eventTtl(): int
-    {
-        $ttl = $this->config->get('integrations.webhooks.event_ttl', self::DEFAULT_EVENT_TTL);
-
-        return is_numeric($ttl) ? (int) $ttl : self::DEFAULT_EVENT_TTL;
     }
 
     /**

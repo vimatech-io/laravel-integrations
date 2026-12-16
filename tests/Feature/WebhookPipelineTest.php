@@ -126,3 +126,16 @@ it('releases only the event whose listener failed', function (): void {
 
     expect($seen)->toBe(['inv-1', 'inv-2', 'inv-2']);
 });
+
+it('refuses an event_ttl that would treat every event as a duplicate', function (mixed $ttl): void {
+    config()->set('integrations.webhooks.event_ttl', $ttl);
+    test()->withoutExceptionHandling();
+
+    postWebhook([['reference' => 'inv-1', 'amount' => 1000]]);
+})->with([0, -1, 'one day', 1.5])->throws(InvalidArgumentException::class, 'event_ttl');
+
+it('accepts an event_ttl read from the environment as a string', function (): void {
+    config()->set('integrations.webhooks.event_ttl', '259200');
+
+    postWebhook([['reference' => 'inv-1', 'amount' => 1000]])->assertJson(['processed' => 1]);
+});
