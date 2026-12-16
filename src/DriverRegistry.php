@@ -108,6 +108,10 @@ final class DriverRegistry
             return null;
         }
 
+        if ($this->webhookTranslator($capability) !== null) {
+            throw DriverNotConfigured::webhookDriversWithTranslator($capability);
+        }
+
         if (! is_array($exposed) || ! array_is_list($exposed) || array_filter($exposed, is_string(...)) !== $exposed) {
             throw DriverNotConfigured::webhookDriversNotAList($capability);
         }

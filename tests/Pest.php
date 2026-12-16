@@ -7,6 +7,8 @@ use Illuminate\Support\Facades\Schema;
 use Illuminate\Testing\TestResponse;
 use Vimatech\Integrations\DriverRegistry;
 use Vimatech\Integrations\IntegrationManager;
+use Vimatech\Integrations\Tests\Fixtures\StandaloneTranslator;
+use Vimatech\Integrations\Tests\Fixtures\StripeGateway;
 use Vimatech\Integrations\Tests\Fixtures\StripeWebhookGateway;
 use Vimatech\Integrations\Tests\TestCase;
 
@@ -48,4 +50,19 @@ function createEventsTable(): void
         $table->string('key')->unique();
         $table->timestamp('created_at')->nullable();
     });
+}
+
+function configureTranslatorWithDrivers(array $webhooks = []): void
+{
+    config()->set('integrations.capabilities.mixed', [
+        'default' => 'live',
+        'drivers' => [
+            'live' => ['class' => StripeGateway::class],
+            'sandbox' => ['class' => StripeGateway::class],
+        ],
+        'webhooks' => ['enabled' => true, 'translator' => StandaloneTranslator::class] + $webhooks,
+    ]);
+
+    app()->forgetInstance(DriverRegistry::class);
+    app()->forgetInstance(IntegrationManager::class);
 }

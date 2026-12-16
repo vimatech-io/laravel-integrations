@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\Event;
 use Vimatech\Integrations\DriverRegistry;
 use Vimatech\Integrations\Events\WebhookReceived;
+use Vimatech\Integrations\Events\WebhookRejected;
 use Vimatech\Integrations\Exceptions\DriverNotConfigured;
 use Vimatech\Integrations\IntegrationManager;
 use Vimatech\Integrations\Tests\Fixtures\PaymentSettled;
@@ -17,18 +18,26 @@ it('answers 404 when the URL names a driver that is not configured', function ()
     Event::assertNotDispatched(PaymentSettled::class);
 });
 
-it('answers 404 when the URL names an unconfigured driver of a capability-level translator', function (): void {
-    Event::fake([WebhookReceived::class, PaymentSettled::class]);
+it('ignores the URL segment when a capability-level translator verifies', function (string $uri): void {
+    configureTranslatorWithDrivers();
+    Event::fake([WebhookReceived::class, WebhookRejected::class, PaymentSettled::class]);
 
-    test()->postJson(
-        'integrations/webhooks/standalone/anything',
-        ['events' => [['reference' => 'r-1', 'amount' => 500]]],
-        ['X-Token' => 'ok'],
-    )->assertNotFound();
+    test()->postJson($uri, ['events' => [['reference' => 'r-1', 'amount' => 500]]], ['X-Token' => 'ok'])
+        ->assertOk()
+        ->assertJson(['processed' => 1]);
+    test()->postJson($uri, ['events' => []], ['X-Token' => 'no'])->assertForbidden();
 
-    Event::assertNotDispatched(WebhookReceived::class);
-    Event::assertNotDispatched(PaymentSettled::class);
-});
+    Event::assertDispatched(PaymentSettled::class, fn (PaymentSettled $e): bool => $e->webhookDriver() === null);
+    Event::assertDispatched(WebhookReceived::class, fn (WebhookReceived $e): bool => $e->driver === null);
+    Event::assertDispatched(WebhookRejected::class, fn (WebhookRejected $e): bool => $e->driver === null);
+})->with(['integrations/webhooks/mixed/sandbox', 'integrations/webhooks/mixed/live', 'integrations/webhooks/mixed/anything']);
+
+it('refuses webhooks.drivers on a capability-level translator, where it would restrict nothing', function (): void {
+    configureTranslatorWithDrivers(['drivers' => ['live']]);
+    test()->withoutExceptionHandling();
+
+    test()->postJson('integrations/webhooks/mixed', ['events' => []], ['X-Token' => 'ok']);
+})->throws(DriverNotConfigured::class, 'translator');
 
 it('refuses a driver that is configured but not exposed for webhooks', function (): void {
     configureLiveAndSandbox(['live']);

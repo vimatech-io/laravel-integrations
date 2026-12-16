@@ -29,6 +29,14 @@ final class DriverNotConfigured extends IntegrationException
         );
     }
 
+    public static function webhookDriversWithTranslator(string $capability): self
+    {
+        return new self(
+            "Capability [{$capability}] sets webhooks.drivers and a webhooks.translator. The translator verifies "
+            .'every delivery, so the list would restrict nothing: remove one of the two.'
+        );
+    }
+
     public static function webhookDriversNotAList(string $capability): self
     {
         return new self("Capability [{$capability}] webhooks.drivers must be a list of driver keys.");

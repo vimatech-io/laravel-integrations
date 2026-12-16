@@ -119,19 +119,22 @@ final class WebhookController
 
     /**
      * The URL segment picks the verifier, so it is only honoured for a configured
-     * driver that the capability exposes for webhooks.
+     * driver that the capability exposes for webhooks. A capability-level
+     * translator verifies every delivery itself: the segment then names nothing.
      */
     private function webhookDriver(string $capability, ?string $segment): ?string
     {
+        $exposed = $this->registry->webhookDrivers($capability);
+
+        if ($this->registry->webhookTranslator($capability) !== null) {
+            return null;
+        }
+
         if ($segment !== null && ! array_key_exists($segment, $this->registry->drivers($capability))) {
             throw new NotFoundHttpException("Driver [{$segment}] is not configured for capability [{$capability}].");
         }
 
-        $driver = $segment ?? ($this->registry->webhookTranslator($capability) === null
-            ? $this->registry->defaultKey($capability)
-            : null);
-
-        $exposed = $this->registry->webhookDrivers($capability);
+        $driver = $segment ?? $this->registry->defaultKey($capability);
 
         if ($driver !== null && $exposed !== null && ! in_array($driver, $exposed, true)) {
             throw new NotFoundHttpException("Driver [{$driver}] does not receive webhooks for capability [{$capability}].");

@@ -243,13 +243,13 @@ POST {prefix}/{capability}/{driver?}
 For each request, the pipeline:
 
 1. Checks that webhooks are **enabled** for the capability (else `404`).
-2. Checks the `{driver}` segment, when present, names a configured driver of the capability, and that
-   the driver is listed in `webhooks.drivers` when that list is set (else `404`).
-3. Resolves a `WebhookTranslator`: the configured `webhooks.translator`, or the driver named in the URL
-   (the capability default when the segment is omitted) if it implements `WebhookTranslator`.
-4. Calls `verify($request)`. On failure it dispatches `WebhookRejected` and returns `403`.
-5. Dispatches `WebhookReceived`.
-6. Calls `translate($request)` and, for each `CanonicalEvent`, enforces **idempotency** via the event
+2. Resolves a `WebhookTranslator`. With a configured `webhooks.translator`, that class verifies every
+   delivery and the `{driver}` segment is ignored. Otherwise the segment, when present, must name a
+   configured driver of the capability, listed in `webhooks.drivers` when that list is set, else `404`;
+   that driver (the capability default when the segment is omitted) is the translator.
+3. Calls `verify($request)`. On failure it dispatches `WebhookRejected` and returns `403`.
+4. Dispatches `WebhookReceived`.
+5. Calls `translate($request)` and, for each `CanonicalEvent`, enforces **idempotency** via the event
    key store before dispatching it through Laravel's event system.
 
 **The URL chooses the verifier.** Without a capability-level translator, the `{driver}` segment selects
@@ -266,12 +266,14 @@ webhooks:
 ```
 
 When `webhooks.drivers` is not set, every configured driver of the capability is accepted, as in
-earlier releases. A key in the list that is not a configured driver, or a value that is not a list of
-driver key strings, throws `DriverNotConfigured`.
+earlier releases. A key in the list that is not a configured driver, a value that is not a list of
+driver key strings, or a list set on a capability that also configures `webhooks.translator`, throws
+`DriverNotConfigured`.
 
 Every dispatched `CanonicalEvent` also says where it came from: `webhookCapability()` and
 `webhookDriver()` (the driver whose verifier accepted it, or `null` when a capability-level translator
-handled it). A listener that must only act on production deliveries can check it:
+handled it, whatever the URL said). A listener that must only act on production deliveries can check
+it, provided the capability lets each driver verify its own webhooks:
 
 ```php
 if ($event->webhookDriver() !== 'live') {
