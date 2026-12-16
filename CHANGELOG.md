@@ -15,6 +15,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Behaviour change.** The `encrypted` credential store no longer hands undecryptable ciphertext to the adapter. A value encrypted with another `APP_KEY`, or altered, was passed through as if it were the credential, so the adapter called the provider with ciphertext as its API key. It now throws `UnreadableCredential` naming the config key (never the value). If you rotated `APP_KEY` without re-encrypting, add the old key to `APP_PREVIOUS_KEYS`.
+- The `encrypted` credential store accepts the output of `Crypt::encryptString()`. It decrypted with unserialization on, so such a value crashed with an `unserialize()` `ErrorException`; only `encrypt()` worked. Both forms are now read.
+- **Behaviour change.** The `config` credential store refuses a value listed under a driver's `encrypted` array when that value is Laravel ciphertext, instead of handing the ciphertext to the adapter. The error tells you to set `credentials.store` to `encrypted`. Plaintext values listed there are still passed through, so a config shared between a local `config` store and a production `encrypted` store keeps working.
+
+### Deprecated
+
+- A value listed under a driver's `encrypted` array that is not Laravel ciphertext is still used in clear by the `encrypted` store, but now raises an `E_USER_DEPRECATED` notice naming the key. Version 2.0 will refuse it: encrypt the value, or remove its key from `encrypted`.
 - The webhook events migration creates the table named by `webhooks.event_table` instead of always `integration_webhook_events`. Setting another name used to make the store write to a table the migration never created. A migration you have already published keeps the name written in it: nothing to do unless you changed `event_table`, in which case your published copy must already create that table.
 - `webhooks.event_ttl` had no effect with the `database` event store: a key was remembered forever and the table grew with every event. A key older than `event_ttl` is now treated as expired and claimed again, consistent with the `cache` store.
 - **Behaviour change.** `webhooks.event_ttl` must be a positive integer (a digit string from `env()` is accepted). A value of `0` or below made the cache store refuse every key, so every event was answered `200 {"processed": 0}` and silently dropped; a non-numeric value silently became one day. Both now throw an `InvalidArgumentException` naming the key. An application with a valid value is unaffected.

@@ -14,7 +14,9 @@ return [
     |
     |   - "config":    use the values as-is (read from env in this file).
     |   - "encrypted": decrypt any credential keys listed in a driver's
-    |                  "encrypted" array using Laravel's Encrypter.
+    |                  "encrypted" array using Laravel's Encrypter (output of
+    |                  Crypt::encryptString() or encrypt()). Ciphertext that
+    |                  APP_KEY cannot decrypt throws.
     |
     | To store credentials at rest with vimatech/laravel-secure-fields, bind
     | your own implementation of Vimatech\Integrations\Contracts\CredentialStore
