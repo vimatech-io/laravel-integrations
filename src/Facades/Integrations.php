@@ -16,6 +16,7 @@ use Vimatech\Integrations\Testing\IntegrationsFake;
  * @method static list<string> capabilities()
  * @method static \Vimatech\Integrations\DriverRegistry registry()
  * @method static IntegrationManager extend(string $capability, string $key, \Closure $creator)
+ * @method static IntegrationManager forgetDrivers()
  *
  * @see IntegrationManager
  */

@@ -51,7 +51,7 @@ configuration and runtime context.
 | Pluggable credential storage | ✅ |
 | Strict resolution (`resolveStrict`) | ✅ |
 | Test fakes & driver-usage assertions | ✅ |
-| Octane / FrankenPHP safe | ✅ |
+| Long-lived workers (Octane, FrankenPHP, queue), with documented state | ✅ |
 | Concrete vendors / business logic | ❌ (you own them) |
 | UI | ❌ |
 
@@ -447,35 +447,44 @@ and `used()` for the raw record.
 
 ## Octane & FrankenPHP
 
-The package is built for long-lived workers. It keeps **no static or global state**; the only mutable
-state is the per-key driver instance cache on the `IntegrationManager` singleton, which is a
-performance *win* under workers, since each adapter is built once and reused across requests.
+In a long-lived process (Octane, FrankenPHP worker mode, a queue worker), the `IntegrationManager`
+and `DriverRegistry` singletons keep two things once resolved: the capabilities as read from config on
+first use, and every driver instance built from them, keyed by `capability:key`. Each adapter is built
+once and reused, which is what makes workers fast, and a `config()->set()` made later is not seen until
+you call `forgetDrivers()`.
 
-Three rules keep it safe and fast in worker mode:
+Three rules keep it safe in worker mode:
 
 1. **Keep adapters stateless per request.** Read from the injected `$config`; never store request-bound
-   state (the current user, the `Request`, a cart) on an adapter, or it will leak into the next request.
-   Driver resolution itself is just array lookups plus a one-time container build.
+   state (the current user, the `Request`, a cart) on an adapter, or it will leak into the next request
+   or job.
 
 2. **Queue your canonical-event listeners** (`ShouldQueue`), see the
-   [webhook idempotency note](#webhooks). The worker returns `200` immediately and retries happen on the
-   queue.
+   [webhook idempotency note](#webhooks).
 
-3. **Per-tenant credentials via `extend()`?** The instance cache is keyed by `capability:key`, not by
-   tenant. That is correct when credentials come from config (static per key). Only if you register an
-   `extend()` factory that *captures* per-tenant credentials do you need to avoid the shared cache:
-   resolve those per tenant in your own code instead.
+3. **Credentials that differ per tenant never share a driver key.** The cache is keyed by
+   `capability:key`, not by tenant, so a driver built with tenant A's credentials is what tenant B gets
+   next. Two supported paths:
 
-If (and only if) you intentionally keep request state on an adapter, flush the cache each request:
+   - Give each credential set its own driver key and let a
+     [`ResolvesTenantDriver`](#per-tenant-overrides) pick it. The cache stays correct and nothing needs
+     flushing.
+   - Or write the tenant's credentials into config at the start of each request or job, then call
+     `forgetDrivers()` before resolving anything. It drops the cached drivers and re-reads the
+     capabilities from config; factories registered with `extend()` are kept.
 
 ```php
-use Laravel\Octane\Events\RequestReceived;
+use Illuminate\Queue\Events\JobProcessing;
 use Vimatech\Integrations\IntegrationManager;
 
-Event::listen(RequestReceived::class, fn () => app(IntegrationManager::class)->forgetDrivers());
+Event::listen(JobProcessing::class, function (JobProcessing $event) {
+    // set the tenant's credentials in config here, then:
+    app(IntegrationManager::class)->forgetDrivers();
+});
 ```
 
-Leave this off otherwise: it discards the build cache that makes workers fast.
+Do the same at the start of each request if requests change config. Leave it off otherwise: it
+discards the build cache.
 
 `env()` is only ever read inside `config/integrations.php`, and routes are registered once, so the
 package is fully compatible with `config:cache` and `route:cache`.

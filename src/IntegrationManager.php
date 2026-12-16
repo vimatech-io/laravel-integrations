@@ -35,7 +35,7 @@ class IntegrationManager
 
     public function __construct(
         protected readonly Container $container,
-        protected readonly DriverRegistry $registry,
+        protected DriverRegistry $registry,
         protected readonly CredentialStore $credentials,
     ) {}
 
@@ -87,11 +87,18 @@ class IntegrationManager
     }
 
     /**
-     * Forget cached driver instances (mainly useful in tests).
+     * Forget cached driver instances and re-read the capabilities from config.
+     * Factories registered with extend() are kept.
      */
     public function forgetDrivers(): static
     {
         $this->resolved = [];
+
+        $this->container->forgetInstance(DriverRegistry::class);
+
+        /** @var DriverRegistry $registry */
+        $registry = $this->container->make(DriverRegistry::class);
+        $this->registry = $registry;
 
         return $this;
     }
