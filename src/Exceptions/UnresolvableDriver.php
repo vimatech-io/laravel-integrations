@@ -16,11 +16,14 @@ final class UnresolvableDriver extends IntegrationException
     }
 
     /**
+     * Only the context keys are rendered: values can be models or personal
+     * data, and exception messages end up in logs.
+     *
      * @param  array<string, mixed>  $context
      */
     public static function forContext(string $capability, array $context): self
     {
-        $rendered = $context === [] ? '(empty)' : json_encode($context, JSON_THROW_ON_ERROR);
+        $rendered = $context === [] ? '(empty)' : 'with keys ['.implode(', ', array_keys($context)).']';
 
         return new self("Unable to resolve a driver for capability [{$capability}] from context {$rendered}.");
     }

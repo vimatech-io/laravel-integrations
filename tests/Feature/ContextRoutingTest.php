@@ -65,3 +65,25 @@ it('throws when resolving with no context, no routing and no default', function 
 it('still resolves an explicit key when no default is configured', function (): void {
     expect(Integrations::for('nodefault')->via('a'))->toBeInstanceOf(StripeGateway::class);
 });
+
+it('reports an unroutable context that cannot be JSON encoded', function (): void {
+    expect(fn () => Integrations::for('payments')->resolveStrict(['amount' => NAN]))
+        ->toThrow(UnresolvableDriver::class);
+});
+
+it('names the context keys without copying their values into the message', function (): void {
+    $user = new class
+    {
+        public string $email = 'jane@example.com';
+    };
+
+    try {
+        Integrations::for('payments')->resolveStrict(['user' => $user, 'country' => 'DE']);
+    } catch (UnresolvableDriver $e) {
+        expect($e->getMessage())->toContain('[user, country]')->not->toContain('jane@example.com');
+
+        return;
+    }
+
+    $this->fail('UnresolvableDriver was not thrown.');
+});
