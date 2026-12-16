@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Vimatech\Integrations\Webhooks;
 
+use LogicException;
+
 /**
  * Base class for normalized, provider-agnostic events produced by a
  * WebhookTranslator and dispatched through Laravel's event system.
@@ -36,6 +38,10 @@ abstract class CanonicalEvent
      */
     public function receivedThrough(string $capability, ?string $driver): void
     {
+        if ($this->webhookCapability !== null) {
+            throw new LogicException('The webhook origin of '.static::class.' is already recorded.');
+        }
+
         $this->webhookCapability = $capability;
         $this->webhookDriver = $driver;
     }
