@@ -38,3 +38,12 @@ it('still resolves the stores it does know', function (): void {
 
     expect(app(CredentialStore::class))->toBeInstanceOf(EncryptedCredentialStore::class);
 });
+
+it('refuses a null cache store, which would report every webhook event as a duplicate', function (): void {
+    config()->set('cache.stores.none', ['driver' => 'null']);
+    config()->set('integrations.webhooks.cache_store', 'none');
+    app()->forgetInstance(EventKeyStore::class);
+
+    expect(fn () => app(EventKeyStore::class))
+        ->toThrow(InvalidArgumentException::class, 'null');
+});

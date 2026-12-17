@@ -1,6 +1,6 @@
 {
     "name": "vimatech/laravel-integrations",
-    "description": "Config-driven ports and adapters for Laravel: integrate external providers through capability drivers, context routing and normalized webhooks.",
+    "description": "Config-driven ports and adapters for Laravel: plug in external providers with capability drivers, context routing and one normalized webhook pipeline.",
     "keywords": [
         "laravel",
         "integrations",
@@ -25,16 +25,14 @@
     ],
     "require": {
         "php": "^8.3",
-        "illuminate/contracts": "^11.0 || ^12.0 || ^13.0",
-        "illuminate/support": "^11.0 || ^12.0 || ^13.0"
+        "laravel/framework": "^12.0 || ^13.0"
     },
     "require-dev": {
-        "larastan/larastan": "^3.0",
+        "larastan/larastan": "^3.16",
         "laravel/pint": "^1.18",
-        "orchestra/testbench": "^9.0 || ^10.0 || ^11.0",
+        "orchestra/testbench": "^10.0 || ^11.0",
         "pestphp/pest": "^3.5 || ^4.0",
-        "pestphp/pest-plugin-laravel": "^3.0 || ^4.0",
-        "phpstan/phpstan": "^2.0"
+        "phpstan/phpstan": "^2.4"
     },
     "suggest": {
         "vimatech/laravel-secure-fields": "Encrypt provider credentials at rest by binding a custom CredentialStore."

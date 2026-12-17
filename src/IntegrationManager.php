@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Vimatech\Integrations;
 
 use Closure;
+use Illuminate\Container\Container as CurrentContainer;
 use Illuminate\Contracts\Container\Container;
 use Vimatech\Integrations\Contracts\CredentialStore;
 use Vimatech\Integrations\Contracts\Driver;
@@ -35,7 +36,7 @@ class IntegrationManager
 
     public function __construct(
         protected readonly Container $container,
-        protected readonly DriverRegistry $registry,
+        protected DriverRegistry $registry,
         protected readonly CredentialStore $credentials,
     ) {}
 
@@ -87,11 +88,22 @@ class IntegrationManager
     }
 
     /**
-     * Forget cached driver instances (mainly useful in tests).
+     * Forget cached driver instances and re-read the capabilities from config.
+     * Factories registered with extend() are kept.
      */
     public function forgetDrivers(): static
     {
         $this->resolved = [];
+
+        // Not $this->container: under Octane a manager resolved at boot holds the
+        // base application, while the request's configuration lives on the
+        // per-request clone that getInstance() returns.
+        $current = CurrentContainer::getInstance();
+        $current->forgetInstance(DriverRegistry::class);
+
+        /** @var DriverRegistry $registry */
+        $registry = $current->make(DriverRegistry::class);
+        $this->registry = $registry;
 
         return $this;
     }

@@ -12,20 +12,20 @@
 [![Total Downloads](https://img.shields.io/packagist/dt/vimatech/laravel-integrations.svg)](https://packagist.org/packages/vimatech/laravel-integrations)
 [![License](https://img.shields.io/packagist/l/vimatech/laravel-integrations.svg)](https://packagist.org/packages/vimatech/laravel-integrations)
 
-A config-driven **ports & adapters** seam: adding a provider means writing **one isolated adapter class and a config entry**, and you never touch
-business logic, routing, or the webhook pipeline. It generalizes Laravel's own `Manager`/driver pattern
-with **context routing** (route a capability to a driver by country, tenant, …) and a **normalized
-inbound webhook pipeline** (verify → translate → de-duplicate → dispatch canonical events).
+Add a provider with one adapter class and one config entry. Your business logic, routing and webhook
+code stay as they are.
 
-This package is intentionally **domain-free**: it ships no concrete vendor and no business logic. The
-*capabilities* (what an adapter actually does) are contracts defined by **your** application or by
-consumer packages.
+The package builds on Laravel's `Manager` and driver pattern. It adds **context routing** (pick a driver
+by country, tenant or any other key) and a **normalized webhook pipeline**: verify, translate,
+de-duplicate, then dispatch canonical events.
+
+It has no domain code and no concrete vendor. The *capabilities* (what an adapter does) are contracts
+that your application, or a package you use, defines.
 
 ## Why Laravel Integrations?
 
-External providers leak into business logic in predictable ways: a `match ($country)` here, a
-hard-coded SDK client there, bespoke webhook controllers everywhere. This package gives you a single,
-boring seam:
+External providers tend to leak into business logic: a `match ($country)` here, a hard-coded SDK client
+there, a custom webhook controller for each vendor. This package gives you one plain seam instead:
 
 ```
 Business logic ──▶ Integrations::for('einvoice')->resolve(['country' => $invoice->country])
@@ -35,8 +35,8 @@ Business logic ──▶ Integrations::for('einvoice')->resolve(['country' => $i
             ChorusProAdapter                    SdiAdapter        ← swap/add via config only
 ```
 
-Your business logic depends on a **capability contract**; the concrete provider is selected by
-configuration and runtime context.
+Your code depends on a **capability contract**. Config and runtime context decide which provider
+serves it.
 
 ## Feature Matrix
 
@@ -50,15 +50,15 @@ configuration and runtime context.
 | Webhook idempotency (cache or database) | ✅ |
 | Pluggable credential storage | ✅ |
 | Strict resolution (`resolveStrict`) | ✅ |
-| Test fakes & driver-usage assertions | ✅ |
-| Octane / FrankenPHP safe | ✅ |
+| Test fakes and driver-usage assertions | ✅ |
+| Long-lived workers (Octane, FrankenPHP, queue) | ✅ |
 | Concrete vendors / business logic | ❌ (you own them) |
 | UI | ❌ |
 
 ## Requirements
 
 - PHP 8.3+
-- Laravel 11, 12 or 13
+- Laravel 12 or 13
 
 ## Installation
 
@@ -66,8 +66,8 @@ configuration and runtime context.
 composer require vimatech/laravel-integrations
 ```
 
-The service provider is auto-discovered. Publish the config (and, if you use the database idempotency
-store, the migration):
+The service provider is auto-discovered. Publish the config. Publish the migration only if you use the
+`database` idempotency store:
 
 ```bash
 php artisan vendor:publish --tag=integrations-config
@@ -78,17 +78,17 @@ php artisan vendor:publish --tag=integrations-migrations   # only for the "datab
 
 | Concept | Description |
 | --- | --- |
-| **Capability** | A named contract owned by a consumer (e.g. `einvoice`, `payments`). This package never sees it. |
+| **Capability** | A named contract that you own (for example `einvoice` or `payments`). This package never sees it. |
 | **Driver** | An adapter implementing a capability. Marked with `Vimatech\Integrations\Contracts\Driver`. |
-| **`IntegrationManager`** | Resolves a driver by capability + key from config, à la `Illuminate\Support\Manager`. |
+| **`IntegrationManager`** | Resolves a driver from config by capability and key, like `Illuminate\Support\Manager`. |
 | **`ContextRouter`** | Resolves a driver by default or by a context array (`['country' => 'FR']`). |
-| **`ResolvesTenantDriver`** | Optional contract to override the driver per tenant from your database. |
-| **`WebhookTranslator`** | Verifies an inbound request and translates it into canonical events. |
+| **`ResolvesTenantDriver`** | Optional contract: pick the driver per tenant from your database. |
+| **`WebhookTranslator`** | Verifies an inbound request and turns it into canonical events. |
 | **`CanonicalEvent`** | Provider-agnostic event base class with a stable idempotency key. |
 
 ## Configuration
 
-`config/integrations.php` (abbreviated, see the published file for full comments):
+`config/integrations.php`, shortened. The published file has the full comments:
 
 ```php
 return [
@@ -100,6 +100,7 @@ return [
         'prefix'      => env('INTEGRATIONS_WEBHOOK_PREFIX', 'integrations/webhooks'),
         'middleware'  => ['api'],
         'event_store' => env('INTEGRATIONS_WEBHOOK_STORE', 'cache'), // 'cache' | 'database'
+        'cache_store' => env('INTEGRATIONS_WEBHOOK_CACHE_STORE'),    // null = default cache store
         'event_table' => 'integration_webhook_events',
         'event_ttl'   => 86400,
     ],
@@ -138,8 +139,7 @@ return [
 
 ## Adding a driver
 
-**1. Define the capability contract** (in your app or a consumer package). It extends the `Driver`
-marker:
+**1. Define the capability contract** in your app. It extends the `Driver` marker:
 
 ```php
 use Vimatech\Integrations\Contracts\Driver;
@@ -164,10 +164,9 @@ final class ChorusProAdapter implements EInvoiceNetwork
 }
 ```
 
-**3. Register it in config** under the capability's `drivers` map. That's it: no business-logic
-changes.
+**3. Register it in config** under the capability's `drivers` map. Nothing else changes.
 
-> Need bespoke construction (a pre-built SDK client, etc.)? Register a factory:
+> Need to build the adapter yourself, for example with a ready-made SDK client? Register a factory:
 >
 > ```php
 > app(IntegrationManager::class)->extend('einvoice', 'chorus_pro', function (array $config) {
@@ -175,7 +174,7 @@ changes.
 > });
 > ```
 
-## Resolving & routing drivers
+## Resolving and routing drivers
 
 ```php
 use Vimatech\Integrations\Facades\Integrations;
@@ -186,31 +185,31 @@ $driver = Integrations::driver('einvoice', 'sdi');
 // Capability default
 $driver = Integrations::driver('einvoice');
 
-// Route by context: uses the capability's `routing.by` dimension
+// Route by context, using the capability's `routing.by` key
 $driver = Integrations::for('einvoice')->resolve(['country' => $invoice->country]);
 ```
 
-Context resolution order for `for($capability)->resolve($context)`:
+`for($capability)->resolve($context)` tries these in order:
 
-1. A bound [`ResolvesTenantDriver`](#per-tenant-overrides) (per-tenant override).
-2. Static routing on the configured `routing.by` dimension.
+1. A bound [`ResolvesTenantDriver`](#per-tenant-overrides).
+2. Static routing on the configured `routing.by` key.
 3. The capability `default`.
-4. Otherwise `UnresolvableDriver` is thrown.
+4. If none matches, it throws `UnresolvableDriver`.
 
-Need to **fail instead of falling back** to the default when context doesn't match? Use
+To **fail instead of falling back** to the default when the context does not match, use
 `resolveStrict()`:
 
 ```php
 Integrations::for('einvoice')->resolveStrict(['country' => 'DE']); // throws UnresolvableDriver
 ```
 
-Other router methods: `default()`, `via('sdi')`, and `key($context)` (returns the resolved driver key
-without instantiating).
+The router also has `default()`, `via('sdi')` and `key($context)`, which returns the resolved driver key
+without building the driver.
 
 ## Per-tenant overrides
 
-Bind an implementation of `ResolvesTenantDriver` to let the database decide. Return `null` to defer to
-static routing:
+Bind a `ResolvesTenantDriver` to let your database decide. Return `null` to fall back to static
+routing:
 
 ```php
 use Vimatech\Integrations\Contracts\ResolvesTenantDriver;
@@ -234,7 +233,7 @@ Integrations::for('einvoice')->resolve(['tenant' => $tenant->id, 'country' => 'F
 
 ## Webhooks
 
-A single generic inbound route is registered:
+The package registers one inbound route:
 
 ```
 POST {prefix}/{capability}/{driver?}
@@ -242,15 +241,47 @@ POST {prefix}/{capability}/{driver?}
 
 For each request, the pipeline:
 
-1. Checks that webhooks are **enabled** for the capability (else `404`).
-2. Resolves a `WebhookTranslator`: the configured `webhooks.translator`, or the resolved driver if it
-   implements `WebhookTranslator`.
+1. Checks that webhooks are **enabled** for the capability. If not, `404`.
+2. Finds a `WebhookTranslator`:
+   - With a `webhooks.translator` configured, that class verifies every delivery and the `{driver}`
+     segment is ignored.
+   - Otherwise the segment must name a configured driver of the capability that implements
+     `WebhookTranslator` and, when `webhooks.drivers` is set, is listed there. If not, `404`. Without a
+     segment, the capability default is used.
 3. Calls `verify($request)`. On failure it dispatches `WebhookRejected` and returns `403`.
 4. Dispatches `WebhookReceived`.
-5. Calls `translate($request)` and, for each `CanonicalEvent`, enforces **idempotency** via the event
-   key store before dispatching it through Laravel's event system.
+5. Calls `translate($request)`. For each `CanonicalEvent`, it claims the idempotency key in the event
+   key store, then dispatches the event through Laravel's event system.
 
-Make a driver translate its own webhooks:
+**The URL chooses the verifier.** Without a capability-level translator, the `{driver}` segment picks
+the driver that verifies the signature, so it picks the secret. Say a capability has a `live` and a
+`sandbox` driver. Anyone who holds the sandbox secret can post to `.../sandbox`, and your listeners get
+the same canonical events as from `live`. List the drivers that may receive webhooks:
+
+```php
+'webhooks' => [
+    'enabled' => true,
+    'drivers' => ['live'],   // every other driver answers 404, including the default if omitted
+],
+```
+
+When `webhooks.drivers` is not set, every configured driver of the capability is accepted, as in
+earlier releases. `DriverNotConfigured` is thrown for a key in the list that is not a configured
+driver, a value that is not a list of driver key strings, or a list on a capability that also sets
+`webhooks.translator`.
+
+Each dispatched `CanonicalEvent` also tells you where it came from: `webhookCapability()` and
+`webhookDriver()`. The driver is the one whose verifier accepted the request, or `null` when a
+capability-level translator handled it, whatever the URL said. A listener that must act only on
+production deliveries can check it, as long as each driver of the capability verifies its own webhooks:
+
+```php
+if ($event->webhookDriver() !== 'live') {
+    return;
+}
+```
+
+To let a driver translate its own webhooks:
 
 ```php
 use Illuminate\Http\Request;
@@ -279,8 +310,8 @@ final class ChorusProAdapter implements EInvoiceNetwork, WebhookTranslator
 }
 ```
 
-Define canonical events your application listens for. The `idempotencyKey()` must be **stable** across
-redeliveries:
+Define the canonical events your application listens for. `idempotencyKey()` must return the same value
+for every redelivery of the same event:
 
 ```php
 use Vimatech\Integrations\Webhooks\CanonicalEvent;
@@ -296,23 +327,64 @@ final class InvoiceDelivered extends CanonicalEvent
 }
 ```
 
-**Idempotency store** is configurable via `webhooks.event_store`:
+**`webhooks.event_ttl`** is how long the package remembers an event key, in seconds (default `86400`,
+one day). A redelivery that arrives after that is processed again. Set it longer than the retry window
+of every provider you receive from. Stripe, for one, retries for up to three days (`259200`). It must be
+a positive integer. Anything else throws, because a key with no lifetime would make the cache store
+report every event as a duplicate.
 
-- `cache` (default): uses the atomic `Cache::add()` operation.
-- `database`: uses a unique index on the published `integration_webhook_events` table.
+**`webhooks.event_store`** picks where keys are kept:
 
-> **Idempotency is claimed *before* dispatch.** An event key is marked as seen
-> as soon as it is accepted, so a redelivery is skipped even if a listener fails.
-> Make your canonical-event listeners **queued** (`ShouldQueue`): the webhook
-> returns `200` immediately, and listener failures are retried by the queue
-> rather than by the provider re-sending the webhook. Keep listeners idempotent
-> on your own side too.
+- `cache` (default) uses `Cache::add()`. That is safe only on a store where `add()` is atomic and shared
+  by every server that receives webhooks: `redis`, `memcached`, `database` or `dynamodb`. Avoid the
+  others:
+  - `file` is atomic on one server only, and reads a lock timeout as a duplicate.
+  - `failover` is not suitable: `add()` can land on a different store than the one that holds the key.
+  - `array` and `apc` have no atomic `add()` and are per process or per server.
+  - `null` keeps nothing, so every event would count as a duplicate. It is refused when the store is
+    built.
+- `database` uses a unique index on the table named by `webhooks.event_table` (default
+  `integration_webhook_events`). The published migration creates it. A key older than `event_ttl`
+  counts as expired and is claimed again. Expired rows are not deleted on their own: schedule the prune
+  command, or the table grows with every event you receive.
 
-## Credentials & secure storage
+```php
+// routes/console.php
+use Illuminate\Support\Facades\Schedule;
 
-By default credentials are read straight from config (`store => 'config'`). Set
-`store => 'encrypted'` to decrypt the keys listed in a driver's `encrypted` array using Laravel's
-encrypter:
+Schedule::command('integrations:prune-webhook-events')->daily();
+```
+
+`integrations:prune-webhook-events` deletes the keys older than `event_ttl`, 1,000 rows per statement.
+It fails when the event store is not `database`. The published migration indexes `created_at` for it. A
+table created by an earlier release needs that index added: see the
+[CHANGELOG](https://github.com/vimatech-io/laravel-integrations/blob/main/CHANGELOG.md).
+
+> **Delivery is at least once.** The package claims an event key as soon as it accepts the event. The
+> key means *claimed*, not *processed*. If dispatching the event throws, the key is released and the
+> request fails, so the provider's retry processes the event again. In a delivery with several events,
+> only the one whose dispatch threw is released. The ones before it stay handled.
+>
+> While a first delivery holds the key, a concurrent redelivery of the same event gets
+> `200 {"processed": 0}`. If the first delivery then fails and releases the key, the provider has
+> already recorded a success for that redelivery. The event is processed again only when the provider
+> retries the failed one.
+>
+> A custom `EventKeyStore` releases keys only if it implements `ReleasableEventKeyStore`. Otherwise a
+> failed event stays marked as seen and its retry is skipped.
+>
+> On the retry, **every synchronous listener of the event runs again**, not only the one that threw. If
+> listener A credits an account and listener B then throws, the retry credits it twice. Synchronous
+> listeners must be idempotent.
+>
+> Queued listeners (`ShouldQueue`) are pushed again on that retry too, whenever any synchronous listener
+> of the event threw, so they must be idempotent as well. The queue retries a queued listener's own
+> failures for that listener alone, without failing the delivery.
+
+## Credentials and secure storage
+
+By default, credentials are read straight from config (`store => 'config'`). Set `store => 'encrypted'`
+to decrypt the keys listed in a driver's `encrypted` array with Laravel's encrypter:
 
 ```php
 'drivers' => [
@@ -324,8 +396,37 @@ encrypter:
 ],
 ```
 
-To store credentials with [`vimatech/laravel-secure-fields`](https://github.com/vimatech-io/laravel-secure-fields) or any
-other backend, bind your own `CredentialStore`. The package never assumes a vendor:
+Make the ciphertext with your application's encrypter, on a machine that has the production `APP_KEY`.
+Put the output in the environment variable:
+
+```bash
+php artisan tinker --execute="echo Crypt::encryptString('sk_live_...');"
+```
+
+Both `Crypt::encryptString()` and `encrypt()` of a string work. `encrypt()` of anything else (an
+integer, a boolean, an array) throws `UnreadableCredential`, because credentials are strings. The two
+forms cannot always be told apart:
+
+- An `encryptString()` value whose clear text looks like a serialized string, such as `s:4:"abcd";`, is
+  read as `abcd`.
+- One whose clear text looks like a serialized non-string, such as `N;`, `b:1;` or `i:5;`, is refused.
+
+The ciphertext is bound to `APP_KEY`. When you rotate the key, keep the old one in `APP_PREVIOUS_KEYS`
+until every credential is re-encrypted.
+
+A listed value that is Laravel ciphertext but cannot be decrypted (another `APP_KEY`, or an altered
+value) throws `UnreadableCredential` when the driver is resolved. It never reaches the adapter. A listed
+value that is not ciphertext is still used as it is, for compatibility. It raises an `E_USER_DEPRECATED`
+notice, logged through Laravel's `deprecations` channel when one is configured. Version 2.0 will refuse
+it.
+
+With `store => 'config'`, a listed value that is Laravel ciphertext throws `DriverNotConfigured`
+instead of reaching the adapter. Switch the store to `encrypted`. Plaintext values are untouched, so
+the same driver config works with `config` locally and `encrypted` in production. Both stores read
+`encrypted` as a list of keys or a single key name, and refuse anything else.
+
+To keep credentials in [`vimatech/laravel-secure-fields`](https://github.com/vimatech-io/laravel-secure-fields)
+or any other backend, bind your own `CredentialStore`. The package assumes no vendor:
 
 ```php
 use Vimatech\Integrations\Contracts\CredentialStore;
@@ -339,11 +440,11 @@ $this->app->singleton(CredentialStore::class, SecureFieldsCredentialStore::class
 php artisan integrations:list
 ```
 
-Prints every configured capability with its drivers, default, routing map and webhook status.
+Prints each configured capability with its drivers, default driver, routing map and webhook status.
 
 ## Testing
 
-Swap the manager for a fake and assert which drivers your code used:
+Swap the manager for a fake, then assert which drivers your code used:
 
 ```php
 use Vimatech\Integrations\Facades\Integrations;
@@ -357,8 +458,8 @@ it('uses the SDI driver for Italian invoices', function () {
 });
 ```
 
-`Integrations::fake()` keeps the **real routing logic** (so context routing still resolves to the right
-key) while returning recording doubles. Provide your own capability fakes when you need behaviour:
+`Integrations::fake()` keeps the **real routing logic**, so context routing still picks the right key,
+and returns recording doubles. When you need real behaviour, pass your own fakes:
 
 ```php
 $fake = Integrations::fake([
@@ -366,43 +467,54 @@ $fake = Integrations::fake([
 ]);
 ```
 
-Available assertions on the fake: `assertDriverUsed()`, `assertDriverNotUsed()`, `assertNothingUsed()`,
-and `used()` for the raw record.
+The fake offers `assertDriverUsed()`, `assertDriverNotUsed()`, `assertNothingUsed()` and `used()` for the
+raw record.
 
 ## Octane & FrankenPHP
 
-The package is built for long-lived workers. It keeps **no static or global state**; the only mutable
-state is the per-key driver instance cache on the `IntegrationManager` singleton, which is a
-performance *win* under workers, since each adapter is built once and reused across requests.
+In a long-lived process (Octane, FrankenPHP worker mode, a queue worker), the `IntegrationManager` and
+`DriverRegistry` singletons keep two things once resolved: the capabilities as read from config on first
+use, and every driver instance built from them, keyed by `capability:key`. Each adapter is built once
+and reused, which keeps workers fast. A later `config()->set()` is not seen until you call
+`forgetDrivers()`.
 
-Three rules keep it safe and fast in worker mode:
+Three rules keep worker mode safe:
 
-1. **Keep adapters stateless per request.** Read from the injected `$config`; never store request-bound
-   state (the current user, the `Request`, a cart) on an adapter, or it will leak into the next request.
-   Driver resolution itself is just array lookups plus a one-time container build.
+1. **Keep adapters stateless per request.** Read from the injected `$config`. Never store request state
+   (the current user, the `Request`, a cart) on an adapter: it would leak into the next request or job.
 
-2. **Queue your canonical-event listeners** (`ShouldQueue`), see the
-   [webhook idempotency note](#webhooks). The worker returns `200` immediately and retries happen on the
-   queue.
+2. **Queue your canonical-event listeners** (`ShouldQueue`). See the
+   [webhook delivery note](#webhooks).
 
-3. **Per-tenant credentials via `extend()`?** The instance cache is keyed by `capability:key`, not by
-   tenant. That is correct when credentials come from config (static per key). Only if you register an
-   `extend()` factory that *captures* per-tenant credentials do you need to avoid the shared cache:
-   resolve those per tenant in your own code instead.
+3. **Never share a driver key between credentials that differ per tenant.** The cache is keyed by
+   `capability:key`, not by tenant, so tenant B would get the driver built with tenant A's credentials.
+   Two ways to avoid it:
 
-If (and only if) you intentionally keep request state on an adapter, flush the cache each request:
+   - Give each credential set its own driver key and let a
+     [`ResolvesTenantDriver`](#per-tenant-overrides) pick it. The cache stays correct and nothing needs
+     flushing.
+   - Or write the tenant's credentials into config at the start of **every** request or job, then call
+     `forgetDrivers()` before you resolve anything. It drops the cached drivers and re-reads the
+     capabilities from the current application's config (under Octane, the request's copy, even when
+     the manager was resolved at boot). Factories registered with `extend()` are kept. What it read
+     stays in effect until the next call, including for a later request or job that sets nothing. Run
+     it on every unit of work, not only those that change config.
 
 ```php
-use Laravel\Octane\Events\RequestReceived;
+use Illuminate\Queue\Events\JobProcessing;
 use Vimatech\Integrations\IntegrationManager;
 
-Event::listen(RequestReceived::class, fn () => app(IntegrationManager::class)->forgetDrivers());
+Event::listen(JobProcessing::class, function (JobProcessing $event) {
+    // set the tenant's credentials in config here, then:
+    app(IntegrationManager::class)->forgetDrivers();
+});
 ```
 
-Leave this off otherwise: it discards the build cache that makes workers fast.
+Under Octane, do the same from a `RequestReceived` listener. Skip it when credentials do not vary per
+tenant: it throws away the build cache.
 
-`env()` is only ever read inside `config/integrations.php`, and routes are registered once, so the
-package is fully compatible with `config:cache` and `route:cache`.
+The package reads `env()` only inside `config/integrations.php` and registers its route once, so it works
+with `config:cache` and `route:cache`.
 
 ## Quality
 
@@ -414,24 +526,19 @@ composer analyse  # PHPStan (level max) + Larastan
 
 ## Contributing
 
-Contributions are welcome.
-
-Please ensure:
-- Tests pass (`composer test`)
-- PHPStan passes (`composer analyse`)
-- Code style is formatted with Pint (`composer format`)
-
-Please see [CONTRIBUTING](CONTRIBUTING.md) for details.
+Contributions are welcome. Before you open a pull request, make sure `composer test`, `composer analyse`
+and `composer format` pass. See [CONTRIBUTING](https://github.com/vimatech-io/laravel-integrations/blob/main/CONTRIBUTING.md)
+for details.
 
 ## Security Vulnerabilities
 
-Please review our [Security Policy](SECURITY.md) for reporting vulnerabilities.
+To report a vulnerability, read the [Security Policy](https://github.com/vimatech-io/laravel-integrations/blob/main/SECURITY.md).
 
 ## License
 
-The MIT License (MIT). Please see the [License File](LICENSE) for more information.
+The MIT License (MIT). See the [License File](https://github.com/vimatech-io/laravel-integrations/blob/main/LICENSE).
 
 ## Credits
 
 Built and maintained by [Vimatech](https://vimatech.io).
-Created by [Adel Zemzemi](https://adelzemzemi.com/?utm_source=github&utm_medium=package&utm_campaign=laravel-integrations), Laravel SaaS architect.
+Created by [Adel Zemzemi](https://adelzemzemi.com/?utm_source=github&utm_medium=package&utm_campaign=laravel-integrations), Senior Laravel Consultant for SaaS.

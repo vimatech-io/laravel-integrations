@@ -16,7 +16,7 @@ use Vimatech\Integrations\Exceptions\DriverNotConfigured;
  *     default?: string,
  *     routing?: RoutingConfig,
  *     drivers?: array<string, DriverConfig>,
- *     webhooks?: array{enabled?: bool, translator?: class-string|null}
+ *     webhooks?: array{enabled?: bool, translator?: class-string|null, drivers?: list<string>}
  * }
  */
 final class DriverRegistry
@@ -95,5 +95,35 @@ final class DriverRegistry
         $translator = $this->capability($capability)['webhooks']['translator'] ?? null;
 
         return $translator;
+    }
+
+    /**
+     * @return list<string>|null null when the capability does not restrict which drivers receive webhooks
+     */
+    public function webhookDrivers(string $capability): ?array
+    {
+        $exposed = $this->capability($capability)['webhooks']['drivers'] ?? null;
+
+        if ($exposed === null) {
+            return null;
+        }
+
+        if ($this->webhookTranslator($capability) !== null) {
+            throw DriverNotConfigured::webhookDriversWithTranslator($capability);
+        }
+
+        if (! is_array($exposed) || ! array_is_list($exposed) || array_filter($exposed, is_string(...)) !== $exposed) {
+            throw DriverNotConfigured::webhookDriversNotAList($capability);
+        }
+
+        $configured = $this->drivers($capability);
+
+        foreach ($exposed as $key) {
+            if (! array_key_exists($key, $configured)) {
+                throw DriverNotConfigured::webhookDriver($capability, $key);
+            }
+        }
+
+        return $exposed;
     }
 }

@@ -6,14 +6,16 @@ namespace Vimatech\Integrations\Webhooks;
 
 use Illuminate\Contracts\Config\Repository as Config;
 use Illuminate\Contracts\Container\Container;
+use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+use Throwable;
 use Vimatech\Integrations\Contracts\EventKeyStore;
+use Vimatech\Integrations\Contracts\ReleasableEventKeyStore;
 use Vimatech\Integrations\Contracts\WebhookTranslator;
-use Vimatech\Integrations\DriverRegistry;
 use Vimatech\Integrations\Events\WebhookReceived;
 use Vimatech\Integrations\Events\WebhookRejected;
 use Vimatech\Integrations\Exceptions\IntegrationException;
@@ -29,54 +31,78 @@ use Vimatech\Integrations\IntegrationManager;
  */
 final class WebhookController
 {
-    private const DEFAULT_EVENT_TTL = 86400;
-
     public function __construct(
         private readonly IntegrationManager $manager,
-        private readonly DriverRegistry $registry,
         private readonly EventKeyStore $store,
         private readonly Dispatcher $events,
         private readonly Container $container,
         private readonly Config $config,
+        private readonly ExceptionHandler $exceptions,
     ) {}
 
     public function __invoke(Request $request, string $capability, ?string $driver = null): JsonResponse
     {
-        if (! $this->registry->webhooksEnabled($capability)) {
-            throw new NotFoundHttpException("Webhooks are not enabled for capability [{$capability}].");
+        // Every 404 here carries no message: a JSON error body shows it even with
+        // debug off, and would tell a caller which capabilities and drivers exist.
+        if (! $this->manager->registry()->webhooksEnabled($capability)) {
+            throw new NotFoundHttpException;
         }
 
-        $translator = $this->resolveTranslator($capability, $driver);
-        $effectiveDriver = $this->effectiveDriver($capability, $driver);
+        $ttl = EventTtl::secondsFrom($this->config);
+        $segment = $driver;
+        $driver = $this->webhookDriver($capability, $segment);
+        $translator = $this->resolveTranslator($capability, $driver, $segment);
 
         if (! $translator->verify($request)) {
-            WebhookRejected::dispatch($capability, $effectiveDriver, 'signature');
+            WebhookRejected::dispatch($capability, $driver, 'signature');
 
             throw new HttpException(403, 'Invalid webhook signature.');
         }
 
         // Fires on every accepted delivery (including redeliveries); only the
         // translated canonical events below are de-duplicated.
-        WebhookReceived::dispatch($capability, $effectiveDriver, $request->all());
+        WebhookReceived::dispatch($capability, $driver, $request->all());
 
-        $ttl = $this->eventTtl();
         $processed = 0;
 
         foreach ($translator->translate($request) as $event) {
-            if (! $this->store->acquire($event->idempotencyKey(), $ttl)) {
+            $key = $event->idempotencyKey();
+            $event->receivedThrough($capability, $driver);
+
+            if (! $this->store->acquire($key, $ttl)) {
                 continue; // Duplicate delivery, already handled.
             }
 
-            $this->events->dispatch($event);
+            try {
+                $this->events->dispatch($event);
+            } catch (Throwable $e) {
+                $this->release($key);
+
+                throw $e;
+            }
+
             $processed++;
         }
 
         return new JsonResponse(['ok' => true, 'processed' => $processed]);
     }
 
-    private function resolveTranslator(string $capability, ?string $driver): WebhookTranslator
+    private function release(string $key): void
     {
-        $translatorClass = $this->registry->webhookTranslator($capability);
+        if (! $this->store instanceof ReleasableEventKeyStore) {
+            return;
+        }
+
+        try {
+            $this->store->release($key);
+        } catch (Throwable $releaseFailure) {
+            $this->exceptions->report($releaseFailure);
+        }
+    }
+
+    private function resolveTranslator(string $capability, ?string $driver, ?string $segment): WebhookTranslator
+    {
+        $translatorClass = $this->manager->registry()->webhookTranslator($capability);
 
         if ($translatorClass !== null) {
             /** @var object $translator */
@@ -94,6 +120,10 @@ final class WebhookController
 
         $resolved = $this->manager->driver($capability, $driver);
 
+        if (! $resolved instanceof WebhookTranslator && $segment !== null) {
+            throw new NotFoundHttpException;
+        }
+
         if (! $resolved instanceof WebhookTranslator) {
             throw new IntegrationException(
                 "Driver for capability [{$capability}] does not implement ".WebhookTranslator::class
@@ -104,28 +134,29 @@ final class WebhookController
         return $resolved;
     }
 
-    private function eventTtl(): int
-    {
-        $ttl = $this->config->get('integrations.webhooks.event_ttl', self::DEFAULT_EVENT_TTL);
-
-        return is_numeric($ttl) ? (int) $ttl : self::DEFAULT_EVENT_TTL;
-    }
-
     /**
-     * The driver key that actually handled the delivery, for event reporting:
-     * the URL segment, else the capability default when the driver itself is
-     * the translator, else null for a capability-level configured translator.
+     * The URL segment picks the verifier, so it is only honoured for a configured
+     * driver that the capability exposes for webhooks. A capability-level
+     * translator verifies every delivery itself: the segment then names nothing.
      */
-    private function effectiveDriver(string $capability, ?string $driver): ?string
+    private function webhookDriver(string $capability, ?string $segment): ?string
     {
-        if ($driver !== null) {
-            return $driver;
-        }
+        $exposed = $this->manager->registry()->webhookDrivers($capability);
 
-        if ($this->registry->webhookTranslator($capability) !== null) {
+        if ($this->manager->registry()->webhookTranslator($capability) !== null) {
             return null;
         }
 
-        return $this->registry->defaultKey($capability);
+        if ($segment !== null && ! array_key_exists($segment, $this->manager->registry()->drivers($capability))) {
+            throw new NotFoundHttpException;
+        }
+
+        $driver = $segment ?? $this->manager->registry()->defaultKey($capability);
+
+        if ($driver !== null && $exposed !== null && ! in_array($driver, $exposed, true)) {
+            throw new NotFoundHttpException;
+        }
+
+        return $driver;
     }
 }

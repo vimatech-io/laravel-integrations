@@ -4,13 +4,19 @@ declare(strict_types=1);
 
 namespace Vimatech\Integrations;
 
+use Illuminate\Cache\NullStore;
+use Illuminate\Cache\Repository;
+use Illuminate\Contracts\Cache\Factory as CacheFactory;
+use Illuminate\Contracts\Cache\Repository as CacheRepository;
 use Illuminate\Contracts\Config\Repository as Config;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Contracts\Encryption\Encrypter;
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Support\ServiceProvider;
 use InvalidArgumentException;
+use LogicException;
 use Vimatech\Integrations\Console\ListIntegrationsCommand;
+use Vimatech\Integrations\Console\PruneWebhookEventsCommand;
 use Vimatech\Integrations\Contracts\CredentialStore;
 use Vimatech\Integrations\Contracts\EventKeyStore;
 use Vimatech\Integrations\Credentials\ConfigCredentialStore;
@@ -44,6 +50,7 @@ final class IntegrationsServiceProvider extends ServiceProvider
 
             $this->commands([
                 ListIntegrationsCommand::class,
+                PruneWebhookEventsCommand::class,
             ]);
         }
     }
@@ -71,7 +78,7 @@ final class IntegrationsServiceProvider extends ServiceProvider
 
             return match ($store) {
                 'config' => new ConfigCredentialStore,
-                'encrypted' => new EncryptedCredentialStore($app->make(Encrypter::class)),
+                'encrypted' => new EncryptedCredentialStore($this->resolve($app, Encrypter::class)),
                 default => throw new InvalidArgumentException(sprintf(
                     'Unknown credential store [%s]. Use "config" or "encrypted". '
                     .'Falling back would read your credentials in clear.',
@@ -92,11 +99,9 @@ final class IntegrationsServiceProvider extends ServiceProvider
             return match ($store) {
                 'database' => new DatabaseEventKeyStore(
                     $app->make(DatabaseManager::class)->connection(),
-                    $this->stringConfig($config, 'integrations.webhooks.event_table', 'integration_webhook_events'),
+                    $this->stringConfig($config, 'integrations.webhooks.event_table', DatabaseEventKeyStore::DEFAULT_TABLE),
                 ),
-                'cache' => new CacheEventKeyStore(
-                    $app->make('cache')->store($this->nullableStringConfig($config, 'integrations.webhooks.cache_store')),
-                ),
+                'cache' => new CacheEventKeyStore($this->webhookCache($app, $config)),
                 default => throw new InvalidArgumentException(sprintf(
                     'Unknown webhook event store [%s]. Use "cache" or "database". '
                     .'Falling back would downgrade idempotency to the cache store.',
@@ -111,8 +116,8 @@ final class IntegrationsServiceProvider extends ServiceProvider
         $this->app->singleton(IntegrationManager::class, function (Container $app): IntegrationManager {
             return new IntegrationManager(
                 $app,
-                $app->make(DriverRegistry::class),
-                $app->make(CredentialStore::class),
+                $this->resolve($app, DriverRegistry::class),
+                $this->resolve($app, CredentialStore::class),
             );
         });
 
@@ -134,6 +139,39 @@ final class IntegrationsServiceProvider extends ServiceProvider
         $this->publishesMigrations([
             __DIR__.'/../database/migrations' => $this->app->databasePath('migrations'),
         ], 'integrations-migrations');
+    }
+
+    private function webhookCache(Container $app, Config $config): CacheRepository
+    {
+        $cache = $this->resolve($app, CacheFactory::class)
+            ->store($this->nullableStringConfig($config, 'integrations.webhooks.cache_store'));
+
+        if ($cache instanceof Repository && $cache->getStore() instanceof NullStore) {
+            throw new InvalidArgumentException(
+                'integrations.webhooks.cache_store is a "null" cache store, which keeps nothing: every webhook '
+                .'event would be reported as a duplicate and dropped. Use a shared store with an atomic add(), '
+                .'or the "database" event store.'
+            );
+        }
+
+        return $cache;
+    }
+
+    /**
+     * @template T of object
+     *
+     * @param  class-string<T>  $abstract
+     * @return T
+     */
+    private function resolve(Container $app, string $abstract): object
+    {
+        $instance = $app->make($abstract);
+
+        if (! $instance instanceof $abstract) {
+            throw new LogicException(sprintf('[%s] resolved to %s.', $abstract, get_debug_type($instance)));
+        }
+
+        return $instance;
     }
 
     private function stringConfig(Config $config, string $key, string $default): string

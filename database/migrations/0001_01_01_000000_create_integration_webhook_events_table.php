@@ -10,15 +10,22 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::create('integration_webhook_events', function (Blueprint $table): void {
+        Schema::create($this->table(), function (Blueprint $table): void {
             $table->id();
             $table->string('key')->unique();
-            $table->timestamp('created_at')->nullable();
+            $table->timestamp('created_at')->nullable()->index();
         });
     }
 
     public function down(): void
     {
-        Schema::dropIfExists('integration_webhook_events');
+        Schema::dropIfExists($this->table());
+    }
+
+    private function table(): string
+    {
+        $table = config('integrations.webhooks.event_table');
+
+        return is_string($table) ? $table : 'integration_webhook_events';
     }
 };

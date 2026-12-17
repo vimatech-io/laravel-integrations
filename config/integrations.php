@@ -14,7 +14,9 @@ return [
     |
     |   - "config":    use the values as-is (read from env in this file).
     |   - "encrypted": decrypt any credential keys listed in a driver's
-    |                  "encrypted" array using Laravel's Encrypter.
+    |                  "encrypted" array using Laravel's Encrypter (output of
+    |                  Crypt::encryptString() or encrypt()). Ciphertext that
+    |                  APP_KEY cannot decrypt throws.
     |
     | To store credentials at rest with vimatech/laravel-secure-fields, bind
     | your own implementation of Vimatech\Integrations\Contracts\CredentialStore
@@ -55,7 +57,10 @@ return [
         // Table used when event_store = "database".
         'event_table' => 'integration_webhook_events',
 
-        // How long a processed event key is remembered, in seconds.
+        // How long a processed event key is remembered, in seconds (positive
+        // integer). Set it longer than your providers' retry window: a
+        // redelivery after it expires is processed again. Stripe, for one,
+        // retries for up to three days (259200).
         'event_ttl' => 86400,
     ],
 
@@ -93,6 +98,9 @@ return [
     |           'enabled'    => true,
     |           // null = use the resolved driver if it implements WebhookTranslator
     |           'translator' => null,
+    |           // Drivers the {driver} URL segment may select. Unset = all of
+    |           // them, so a sandbox secret can sign events for live listeners.
+    |           'drivers'    => ['driver_key_a'],
     |       ],
     |   ],
     |
