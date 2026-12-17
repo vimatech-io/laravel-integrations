@@ -1,6 +1,6 @@
 {
     "name": "vimatech/laravel-integrations",
-    "description": "Config-driven ports and adapters for Laravel: integrate external providers through capability drivers, context routing and normalized webhooks.",
+    "description": "Config-driven ports and adapters for Laravel: plug in external providers with capability drivers, context routing and one normalized webhook pipeline.",
     "keywords": [
         "laravel",
         "integrations",

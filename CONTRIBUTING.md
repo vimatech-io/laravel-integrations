@@ -1,8 +1,8 @@
 # Contributing
 
-Thank you for considering contributing to Laravel Integrations!
+Thanks for helping improve Laravel Integrations.
 
-## Development Setup
+## Development setup
 
 ```bash
 git clone https://github.com/vimatech-io/laravel-integrations.git
@@ -10,31 +10,31 @@ cd laravel-integrations
 composer install
 ```
 
-## Running Tests
+## Running tests
 
 ```bash
 composer test
 ```
 
-## Code Style
+## Code style
 
 ```bash
 composer format
 ```
 
-## Static Analysis
+## Static analysis
 
 ```bash
 composer analyse
 ```
 
-## Pull Requests
+## Pull requests
 
-- Fork the repo, create a feature branch
-- Add tests for new features
-- Ensure all tests pass and PHPStan is clean
-- Submit a PR against `main`
+- Fork the repo and create a feature branch.
+- Add tests for new features.
+- Make sure the tests pass and PHPStan is clean.
+- Open a pull request against `main`.
 
-## Security Vulnerabilities
+## Security vulnerabilities
 
-Please report security issues to hello@adelzemzemi.com directly.
+Do not open a public issue. Email hello@adelzemzemi.com.
